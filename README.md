@@ -1,5 +1,7 @@
 # 🧠 KapiMindMap
 
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiMindMap na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimindmap/)
+
 **Mapy myśli w przeglądarce do nauki, notatek, burzy mózgów i planowania.** Wpisujesz pomysły, a mapa sama się układa: <kbd>Tab</kbd> dodaje gałąź, <kbd>Enter</kbd> dodaje kolejny pomysł. Program działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.
 
 👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/KapiMindMap.html` (działa nawet z pendrive’a).
