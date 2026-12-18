@@ -319,7 +319,8 @@ function showStep() {
   MM.render(); const lay = ed.lay; let b;
   if (id) { const ids = ed.presentFocus; b = MM.bboxOf(lay.list.filter(L => ids.has(L.n.id) && L.n !== sh.root)); } else b = lay.bounds;
   ed.animateTo(ed.fitRect(b, { pad: 70, max: 1.8 }), 450);
-  $('#presBar').innerHTML = `<button data-p="-1">◀</button><span>${si + 1} / ${steps.length} · ${esc(id ? MM.get(id).text : sh.root.text)}</span><button data-p="1">▶</button><button data-p="x">✕</button>`;
+  const lbl = `${si + 1} / ${steps.length} · ${id ? MM.get(id).text : sh.root.text}`;
+  $('#presBar').innerHTML = `<button data-p="-1" title="${t('Poprzedni (←)', 'Previous (←)')}">◀</button><span title="${esc(lbl)}">${esc(lbl)}</span><button data-p="1" title="${t('Następny (→)', 'Next (→)')}">▶</button><button data-p="x" title="${t('Zakończ prezentację (Esc)', 'End presentation (Esc)')}">✕</button>`;
 }
 UI.presentKey = ev => {
   const k = ev.key; ev.preventDefault();

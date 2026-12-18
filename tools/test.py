@@ -96,7 +96,10 @@ with sync_playwright() as p:
     E("MM.ui.switchSheet(0);"); pg.fill('#q', 'oddych'); r = E("return MM.ed.hits.size;"); ok(r == 1, 'wyszukiwanie podświetla temat')
     E("MM.ui.clearSearch();")
     pg.click('#presentBtn'); pg.wait_for_timeout(500); r = E("const r = document.querySelector('#stage').getBoundingClientRect(); const b = document.querySelector('#presBar').getBoundingClientRect(); return [Math.round(r.height), b.bottom <= innerHeight && b.height > 0];"); ok(r[0] > 600 and r[1], f'prezentacja: mapa na cały ekran i widoczny pasek {r}')
-    pg.click('#presBar [data-p="1"]'); r = E("return document.querySelector('#presBar span').textContent;"); ok(r.startswith('2 /'), f'przycisk ▶ przechodzi o jeden krok ({r})')
+    W = E("const b = document.querySelector('#presBar'), n = b.querySelector('[data-p=\"1\"]').getBoundingClientRect(), x = b.querySelector('[data-p=\"x\"]').getBoundingClientRect(); return [Math.round(b.getBoundingClientRect().width), x.left - n.right, n.width];")
+    ok(W[1] >= W[2], f'✕ odsunięty od ▶ co najmniej o szerokość przycisku {W}')
+    pg.click('#presBar [data-p="1"]'); r = E("return document.querySelector('#presBar span').textContent;")
+    W2 = E("return Math.round(document.querySelector('#presBar').getBoundingClientRect().width);"); ok(W2 == W[0], f'pasek prezentacji ma stałą szerokość ({W[0]} → {W2})'); ok(r.startswith('2 /'), f'przycisk ▶ przechodzi o jeden krok ({r})')
     pg.click('#presBar [data-p="-1"]'); pg.keyboard.press('ArrowRight'); r = E("return [MM.ui.presenting, MM.ed.presentFocus && MM.ed.presentFocus.size];"); ok(r[0] and r[1] > 1, f'prezentacja: krok z gałęzią {r}'); pg.keyboard.press('Escape'); r = E("return MM.ui.presenting;"); ok(r is False, 'Esc kończy prezentację')
 
     print('5. Druk oszczędzający tusz')

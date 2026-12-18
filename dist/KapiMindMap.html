@@ -309,7 +309,8 @@ body.dark .st-card.blank .st-th { background: linear-gradient(135deg, #2e1065, #
 .exp-prev .thumb svg { max-height: 300px; }
 .pres-bar { display: none; position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, .82); color: #fff; border-radius: 99px; padding: 5px 8px; gap: 6px; align-items: center; z-index: 8; box-shadow: var(--shadow); backdrop-filter: blur(6px); font-weight: 600; }
 .pres-bar button { border: 0; background: rgba(255, 255, 255, .14); color: #fff; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 14px; } .pres-bar button:hover { background: rgba(255, 255, 255, .3); }
-.pres-bar span { padding: 0 10px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pres-bar span { padding: 0 10px; width: 300px; max-width: 46vw; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pres-bar button { flex: 0 0 34px; } .pres-bar button[data-p="x"] { margin-left: 40px; background: rgba(239, 68, 68, .28); } .pres-bar button[data-p="x"]:hover { background: rgba(239, 68, 68, .6); }
 body.present #app { grid-template-rows: 1fr; } body.present .top, body.present .pages, body.present .status, body.present .side, body.present .zoombar { display: none; }
 body.present .main { grid-template-columns: 1fr 0; } body.present .pres-bar { display: flex; } body.present .stage { cursor: pointer; }
 @media (max-width: 1320px) { .ib.wide, #linkBtn { display: none; } }
@@ -2075,7 +2076,8 @@ function showStep() {
   MM.render(); const lay = ed.lay; let b;
   if (id) { const ids = ed.presentFocus; b = MM.bboxOf(lay.list.filter(L => ids.has(L.n.id) && L.n !== sh.root)); } else b = lay.bounds;
   ed.animateTo(ed.fitRect(b, { pad: 70, max: 1.8 }), 450);
-  $('#presBar').innerHTML = `<button data-p="-1">◀</button><span>${si + 1} / ${steps.length} · ${esc(id ? MM.get(id).text : sh.root.text)}</span><button data-p="1">▶</button><button data-p="x">✕</button>`;
+  const lbl = `${si + 1} / ${steps.length} · ${id ? MM.get(id).text : sh.root.text}`;
+  $('#presBar').innerHTML = `<button data-p="-1" title="${t('Poprzedni (←)', 'Previous (←)')}">◀</button><span title="${esc(lbl)}">${esc(lbl)}</span><button data-p="1" title="${t('Następny (→)', 'Next (→)')}">▶</button><button data-p="x" title="${t('Zakończ prezentację (Esc)', 'End presentation (Esc)')}">✕</button>`;
 }
 UI.presentKey = ev => {
   const k = ev.key; ev.preventDefault();
