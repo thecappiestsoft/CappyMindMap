@@ -310,7 +310,7 @@ body.dark .st-card.blank .st-th { background: linear-gradient(135deg, #2e1065, #
 .pres-bar { display: none; position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, .82); color: #fff; border-radius: 99px; padding: 5px 8px; gap: 6px; align-items: center; z-index: 8; box-shadow: var(--shadow); backdrop-filter: blur(6px); font-weight: 600; }
 .pres-bar button { border: 0; background: rgba(255, 255, 255, .14); color: #fff; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 14px; } .pres-bar button:hover { background: rgba(255, 255, 255, .3); }
 .pres-bar span { padding: 0 10px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.present #app { grid-template-rows: 0 1fr 0 0; } body.present .top, body.present .pages, body.present .status, body.present .side, body.present .zoombar { display: none; }
+body.present #app { grid-template-rows: 1fr; } body.present .top, body.present .pages, body.present .status, body.present .side, body.present .zoombar { display: none; }
 body.present .main { grid-template-columns: 1fr 0; } body.present .pres-bar { display: flex; } body.present .stage { cursor: pointer; }
 @media (max-width: 1320px) { .ib.wide, #linkBtn { display: none; } }
 @media (max-width: 1100px) { .main { grid-template-columns: 1fr 290px; } .tb-menus { display: none; } .st-grid { grid-template-columns: repeat(2, 1fr); } .search input { width: 120px; } }
@@ -2084,6 +2084,8 @@ UI.presentKey = ev => {
   if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { if (si > 0) { si--; showStep(); } }
   if (k === 'Home') { si = 0; showStep(); }
 };
+document.addEventListener('fullscreenchange', () => { if (UI.presenting) setTimeout(showStep, 80); });
+window.addEventListener('resize', () => { if (UI.presenting) { clearTimeout(UI._rz); UI._rz = setTimeout(showStep, 120); } });
 UI.endPresent = () => { UI.presenting = false; document.body.classList.remove('present'); ED().presentFocus = null; try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } MM.render(); if (UI.prevView) ED().animateTo(UI.prevView, 300); };
 
 /* ---------- start interfejsu ---------- */
@@ -2097,7 +2099,7 @@ UI.init = () => {
   $$('.tb-menu').forEach(b => b.addEventListener('click', () => { const open = b.classList.contains('open'); UI.closeMenus(); if (open) return; b.classList.add('open'); const r = b.getBoundingClientRect(); UI.menuAt(r.left, r.bottom + 4, MENUS[b.dataset.menu]()); b.classList.add('open'); }));
   const q = $('#q'); q.addEventListener('input', () => UI.search(q.value)); q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); UI.search(q.value, e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { UI.clearSearch(); $('#stage').focus(); } });
   $('#presBar').addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (!b) return; if (b.dataset.p === 'x') return UI.endPresent(); UI.presentKey({ key: b.dataset.p === '1' ? 'ArrowRight' : 'ArrowLeft', preventDefault() { } }); });
-  $('#stage').addEventListener('click', ev => { if (UI.presenting && !ev.target.closest('#presBar')) UI.presentKey({ key: 'ArrowRight', preventDefault() { } }); });
+  $('#stage').addEventListener('click', ev => { if (UI.presenting && !ev.composedPath().some(el => el.id === 'presBar')) UI.presentKey({ key: 'ArrowRight', preventDefault() { } }); });
   sideEvents(); sheetEvents();
   // przeciąganie plików na okno
   window.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#stage').classList.add('dropping'); } });

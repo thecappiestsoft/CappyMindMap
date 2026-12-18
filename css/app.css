@@ -300,7 +300,7 @@ body.dark .st-card.blank .st-th { background: linear-gradient(135deg, #2e1065, #
 .pres-bar { display: none; position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, .82); color: #fff; border-radius: 99px; padding: 5px 8px; gap: 6px; align-items: center; z-index: 8; box-shadow: var(--shadow); backdrop-filter: blur(6px); font-weight: 600; }
 .pres-bar button { border: 0; background: rgba(255, 255, 255, .14); color: #fff; width: 34px; height: 34px; border-radius: 50%; cursor: pointer; font-size: 14px; } .pres-bar button:hover { background: rgba(255, 255, 255, .3); }
 .pres-bar span { padding: 0 10px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.present #app { grid-template-rows: 0 1fr 0 0; } body.present .top, body.present .pages, body.present .status, body.present .side, body.present .zoombar { display: none; }
+body.present #app { grid-template-rows: 1fr; } body.present .top, body.present .pages, body.present .status, body.present .side, body.present .zoombar { display: none; }
 body.present .main { grid-template-columns: 1fr 0; } body.present .pres-bar { display: flex; } body.present .stage { cursor: pointer; }
 @media (max-width: 1320px) { .ib.wide, #linkBtn { display: none; } }
 @media (max-width: 1100px) { .main { grid-template-columns: 1fr 290px; } .tb-menus { display: none; } .st-grid { grid-template-columns: repeat(2, 1fr); } .search input { width: 120px; } }

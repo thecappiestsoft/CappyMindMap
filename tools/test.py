@@ -95,7 +95,9 @@ with sync_playwright() as p:
     E("MM.ed.select(MM.sheet().root.ch[0].id); MM.ed.branchSheet();"); r = E("return [MM.P.sheets.length, MM.sheet().root.text];"); ok(r == [2, 'Komórka'], f'gałąź jako nowy arkusz {r}')
     E("MM.ui.switchSheet(0);"); pg.fill('#q', 'oddych'); r = E("return MM.ed.hits.size;"); ok(r == 1, 'wyszukiwanie podświetla temat')
     E("MM.ui.clearSearch();")
-    E("MM.ui.present();"); pg.keyboard.press('ArrowRight'); r = E("return [MM.ui.presenting, MM.ed.presentFocus && MM.ed.presentFocus.size];"); ok(r[0] and r[1] > 1, f'prezentacja: krok z gałęzią {r}'); pg.keyboard.press('Escape'); r = E("return MM.ui.presenting;"); ok(r is False, 'Esc kończy prezentację')
+    pg.click('#presentBtn'); pg.wait_for_timeout(500); r = E("const r = document.querySelector('#stage').getBoundingClientRect(); const b = document.querySelector('#presBar').getBoundingClientRect(); return [Math.round(r.height), b.bottom <= innerHeight && b.height > 0];"); ok(r[0] > 600 and r[1], f'prezentacja: mapa na cały ekran i widoczny pasek {r}')
+    pg.click('#presBar [data-p="1"]'); r = E("return document.querySelector('#presBar span').textContent;"); ok(r.startswith('2 /'), f'przycisk ▶ przechodzi o jeden krok ({r})')
+    pg.click('#presBar [data-p="-1"]'); pg.keyboard.press('ArrowRight'); r = E("return [MM.ui.presenting, MM.ed.presentFocus && MM.ed.presentFocus.size];"); ok(r[0] and r[1] > 1, f'prezentacja: krok z gałęzią {r}'); pg.keyboard.press('Escape'); r = E("return MM.ui.presenting;"); ok(r is False, 'Esc kończy prezentację')
 
     print('5. Druk oszczędzający tusz')
     r = E("""const out = {}; for (const tp of MM.TEMPLATES) { const s = tp.make(); const svg = MM.sheetSVG(s, { mono: true, bg: '#ffffff' }); const cols = new Set([...svg.matchAll(/(?:fill|stroke|stop-color)="(#[0-9a-fA-F]{3,6})"/g)].map(x => x[1].toLowerCase())); out[tp.id] = [...cols].filter(c => !['#000','#000000','#fff','#ffffff'].includes(c)).join(',') + (/filter=/.test(svg.split('</defs>')[1]) ? ' FILTER' : ''); } return out;""")

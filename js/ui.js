@@ -328,6 +328,8 @@ UI.presentKey = ev => {
   if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') { if (si > 0) { si--; showStep(); } }
   if (k === 'Home') { si = 0; showStep(); }
 };
+document.addEventListener('fullscreenchange', () => { if (UI.presenting) setTimeout(showStep, 80); });
+window.addEventListener('resize', () => { if (UI.presenting) { clearTimeout(UI._rz); UI._rz = setTimeout(showStep, 120); } });
 UI.endPresent = () => { UI.presenting = false; document.body.classList.remove('present'); ED().presentFocus = null; try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } MM.render(); if (UI.prevView) ED().animateTo(UI.prevView, 300); };
 
 /* ---------- start interfejsu ---------- */
@@ -341,7 +343,7 @@ UI.init = () => {
   $$('.tb-menu').forEach(b => b.addEventListener('click', () => { const open = b.classList.contains('open'); UI.closeMenus(); if (open) return; b.classList.add('open'); const r = b.getBoundingClientRect(); UI.menuAt(r.left, r.bottom + 4, MENUS[b.dataset.menu]()); b.classList.add('open'); }));
   const q = $('#q'); q.addEventListener('input', () => UI.search(q.value)); q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); UI.search(q.value, e.shiftKey ? -1 : 1); } if (e.key === 'Escape') { UI.clearSearch(); $('#stage').focus(); } });
   $('#presBar').addEventListener('click', ev => { const b = ev.target.closest('[data-p]'); if (!b) return; if (b.dataset.p === 'x') return UI.endPresent(); UI.presentKey({ key: b.dataset.p === '1' ? 'ArrowRight' : 'ArrowLeft', preventDefault() { } }); });
-  $('#stage').addEventListener('click', ev => { if (UI.presenting && !ev.target.closest('#presBar')) UI.presentKey({ key: 'ArrowRight', preventDefault() { } }); });
+  $('#stage').addEventListener('click', ev => { if (UI.presenting && !ev.composedPath().some(el => el.id === 'presBar')) UI.presentKey({ key: 'ArrowRight', preventDefault() { } }); });
   sideEvents(); sheetEvents();
   // przeciąganie plików na okno
   window.addEventListener('dragover', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); $('#stage').classList.add('dropping'); } });
