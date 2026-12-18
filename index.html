@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KapiMindMap</title>
+  <meta name="description" content="KapiMindMap – mapy myśli w przeglądarce: notatki, nauka, burza mózgów i planowanie. Eksport do PDF, Word, PowerPoint, XMind, FreeMind i innych. © 2026 CappySoft.pl">
+  <meta name="theme-color" content="#6d28d9">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="brand"><span id="logo"></span><span class="bn">Kapi<b>MindMap</b></span></div>
+    <input id="title" class="title-in" spellcheck="false" data-l="Tytuł mapy|Map title" data-lt="title">
+    <nav class="tb-menus">
+      <button class="tb-menu" data-menu="file" data-l="Plik|File">Plik</button>
+      <button class="tb-menu" data-menu="edit" data-l="Edycja|Edit">Edycja</button>
+      <button class="tb-menu" data-menu="insert" data-l="Wstaw|Insert">Wstaw</button>
+      <button class="tb-menu" data-menu="view" data-l="Widok|View">Widok</button>
+      <button class="tb-menu" data-menu="help" data-l="Pomoc|Help">Pomoc</button>
+    </nav>
+    <div class="tb-sep"></div>
+    <div class="tb-icons">
+      <button id="newBtn" class="ib" data-l="Nowa mapa|New map" data-lt="title">🆕</button>
+      <button id="openBtn" class="ib" data-l="Otwórz (Ctrl+O)|Open (Ctrl+O)" data-lt="title">📂</button>
+      <button id="saveBtn" class="ib" data-l="Zapisz .KapiMindMap (Ctrl+S)|Save .KapiMindMap (Ctrl+S)" data-lt="title">💾</button>
+      <button id="printBtn" class="ib" data-l="Drukuj (Ctrl+P)|Print (Ctrl+P)" data-lt="title">🖨️</button>
+      <span class="tb-sep"></span>
+      <button id="undoBtn" class="ib" data-l="Cofnij (Ctrl+Z)|Undo (Ctrl+Z)" data-lt="title">↶</button>
+      <button id="redoBtn" class="ib" data-l="Ponów (Ctrl+Y)|Redo (Ctrl+Y)" data-lt="title">↷</button>
+      <span class="tb-sep"></span>
+      <button id="addBtn" class="ib wide" data-l="Temat podrzędny (Tab)|Subtopic (Tab)" data-lt="title">↳＋</button>
+      <button id="sibBtn" class="ib wide" data-l="Temat równorzędny (Enter)|Sibling (Enter)" data-lt="title">↓＋</button>
+      <button id="linkBtn" class="ib" data-l="Połącz tematy (Ctrl+L)|Connect topics (Ctrl+L)" data-lt="title">🔗</button>
+      <button id="presentBtn" class="ib" data-l="Prezentacja (F5)|Presentation (F5)" data-lt="title">🎤</button>
+    </div>
+    <div class="search"><input id="q" type="search" data-l="Szukaj… (Ctrl+F)|Find… (Ctrl+F)" data-lt="ph"><span id="qn"></span></div>
+    <div class="sp"></div>
+    <button id="impBtn" class="ib" data-l="Importuj (XMind, FreeMind, Markdown…)|Import (XMind, FreeMind, Markdown…)" data-lt="title">📥</button>
+    <button id="expBtn" class="tb-btn pri" data-l="📤 Eksportuj|📤 Export">📤 Eksportuj</button>
+    <button id="langBtn" class="ib txt" title="PL / EN">PL</button>
+    <button id="themeBtn" class="ib" data-l="Jasny / ciemny interfejs|Light / dark interface" data-lt="title">🌓</button>
+    <button id="helpBtn" class="ib" data-l="Pomoc (F1)|Help (F1)" data-lt="title">❔</button>
+  </header>
+  <div class="main">
+    <section id="stage" class="stage" tabindex="0">
+      <svg id="cv" xmlns="http://www.w3.org/2000/svg">
+        <defs><filter id="mmSh" x="-20%" y="-20%" width="140%" height="160%"><feDropShadow dx="0" dy="2" stdDeviation="2.4" flood-color="#0f172a" flood-opacity="0.18"/></filter></defs>
+        <g id="world"></g>
+        <g id="over"></g>
+      </svg>
+      <div id="banner" class="banner" style="display:none"></div>
+      <div id="tip" class="tip"></div>
+      <textarea id="ted" class="ted" spellcheck="true"></textarea>
+      <div id="presBar" class="pres-bar"></div>
+      <div class="zoombar">
+        <button id="zOut" data-l="Pomniejsz|Zoom out" data-lt="title">−</button>
+        <button id="zoomLbl" data-l="100%|100%" data-lt="title">100%</button>
+        <button id="zIn" data-l="Powiększ|Zoom in" data-lt="title">+</button>
+        <button id="zFit" data-l="Dopasuj (Ctrl+0)|Fit (Ctrl+0)" data-lt="title">⤢</button>
+      </div>
+    </section>
+    <aside id="side" class="side">
+      <div id="sideTabs" class="side-tabs"></div>
+      <div id="insp" class="insp"></div>
+    </aside>
+  </div>
+  <div class="pages"><div id="sheetTabs" class="page-tabs"></div></div>
+  <footer class="status"><div id="stLeft" class="st-left"></div><div class="st-right">© 2026 <a href="https://cappysoft.pl" target="_blank" rel="noopener">CappySoft.pl</a></div></footer>
+</div>
+<div id="toasts" class="toasts"></div>
+<script src="js/util.js"></script>
+<script src="js/model.js"></script>
+<script src="js/render.js"></script>
+<script src="js/office.js"></script>
+<script src="js/editor.js"></script>
+<script src="js/io.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
