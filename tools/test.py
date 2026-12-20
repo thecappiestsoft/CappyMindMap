@@ -1,11 +1,14 @@
 """Testy KapiMindMap w prawdziwej przeglądarce (Playwright + Chromium).
 Użycie: python3 tools/test.py [--out katalog]
 Sprawdza: szablony we wszystkich układach i motywach, edycję klawiaturą, przeciąganie myszą, konspekt,
-schowek, połączenia, druk oszczędzający tusz, wszystkie eksporty i import z powrotem (round-trip)."""
-import sys, os, json, threading, http.server, functools, socketserver, zipfile, re, shutil, subprocess, shlex
+schowek, połączenia, druk oszczędzający tusz, wszystkie eksporty i import z powrotem (round-trip)
+oraz wspólną pracę na żywo dwóch przeglądarek (WebRTC i tryb przekaźnika) z lokalnym brokerem tools/mqtt_broker.py."""
+import sys, os, json, time, threading, http.server, functools, socketserver, zipfile, re, shutil, subprocess, shlex
 from xml.dom import minidom
 from playwright.sync_api import sync_playwright
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, 'tools')); from mqtt_broker import start as start_broker
+BROKER = start_broker()
 OUT = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else '/tmp/kmm-test'
 os.makedirs(OUT, exist_ok=True)
 class Q(http.server.SimpleHTTPRequestHandler):
@@ -162,6 +165,78 @@ with sync_playwright() as p:
     E("MM.ui.start();"); r = E("return document.querySelectorAll('.st-card').length;"); ok(r == len(E("return MM.TEMPLATES;")) + 1, f'ekran startowy: {r} kart'); E("MM.ui.closeModal();")
     for tab in ('topic', 'style', 'outline'): E(f"MM.ed.select(MM.sheet().root.ch[0].id); MM.ui.showTab('{tab}');")
     ok(True, 'zakładki panelu bocznego')
+
+    print('10. Wspólna praca na żywo')
+    ctx2 = b.new_context(viewport={'width': 1300, 'height': 850}); pg2 = ctx2.new_page()
+    pg2.on('pageerror', lambda e: errs.append('B: ' + str(e))); pg2.on('console', lambda m: errs.append('B: ' + m.text) if m.type == 'error' else None)
+    E2 = lambda js: pg2.evaluate('async () => { ' + js + ' }')
+    setup = f"MM.collab.brokers = ['ws://127.0.0.1:{BROKER}/mqtt']; MM.collab.bc = false;"
+    def until(fn, ms=12000):
+        t0 = time.time()
+        while time.time() - t0 < ms / 1000:
+            try:
+                if fn(): return True
+            except Exception: pass
+            pg.wait_for_timeout(150)
+        return False
+    SNAP = "return JSON.stringify([MM.P.title, MM.P.sheets.map(s => [s.id, s.name, s.theme, MM.toOutline(s.root), JSON.stringify(s.links.map(l => [l.a, l.b, l.text]))])]);"
+    same = lambda: E(SNAP) == E2(SNAP)
+    def room(relay):
+        E(setup + f" MM.collab.forceRelay = {str(relay).lower()}; MM.setMe('Kuba', '#2563eb'); MM.app.newProject(MM.template('lesson')); await MM.collab.create();")
+        link = E("return MM.collab.link();")
+        pg2.goto(URL); pg2.wait_for_timeout(300); E2(setup + f" MM.collab.forceRelay = {str(relay).lower()}; MM.setMe('Ola', '#db2777'); MM.app.newProject(MM.template('brain'));")
+        E2(f"location.hash = {json.dumps(link[link.index('#'):])};")
+        return link
+    link = room(False)
+    ok('#kmm=' in link and len(link.split('#kmm=')[1]) > 30, 'link do pokoju z kluczem po „#”')
+    ok(until(same), f'dołączająca osoba dostaje mapę ({E2("return MM.P.title;")})')
+    ok(until(lambda: E("return MM.collab.status().p2p;") == 1 and E2("return MM.collab.status().p2p;") == 1), f'połączenie bezpośrednie WebRTC {E("return MM.collab.status();")}')
+    ok(E("return document.querySelectorAll('#peers .pe').length;") == 2 and '👥' in E("return document.querySelector('#stLeft').textContent;"), 'uczestnicy widoczni w pasku i na pasku stanu')
+    # jednoczesne dopisywanie gałęzi do tego samego tematu
+    br = E("return MM.sheet().root.ch[1].id;")
+    E(f"MM.change(() => {{ MM.addChild(MM.get('{br}'), 'Od Kuby'); }});"); E2(f"MM.change(() => {{ MM.addChild(MM.get('{br}'), 'Od Oli'); }});")
+    ok(until(lambda: E(f"return MM.get('{br}').ch.map(n => n.text).filter(x => /^Od /.test(x)).sort().join();") == 'Od Kuby,Od Oli' and same()), 'dwie osoby naraz dopisują tematy do tej samej gałęzi – nic nie ginie')
+    # ten sam temat: tekst u jednej, przeniesienie u drugiej
+    y, dst = E("const s = MM.sheet(); return [s.root.ch[3].ch[1].id, s.root.ch[0].id];")
+    E(f"MM.change(() => {{ MM.get('{y}').text = 'Kometa (zmiana)'; }});"); E2(f"MM.change(() => {{ MM.move(MM.get('{y}'), MM.get('{dst}')); }});")
+    ok(until(lambda: same() and E(f"return [MM.get('{y}').text, MM.parentOf('{y}').id];") == ['Kometa (zmiana)', dst]), 'tekst zmieniony u jednej osoby i przeniesienie u drugiej – obie zmiany zostają')
+    r = E2(f"return MM.get('{y}').by;"); ok(r and r['n'] == 'Kuba', 'u drugiej osoby widać, kto zmienił temat')
+    E2(f"MM.ed.select('{y}');"); ok(until(lambda: E(f"return !!document.querySelector('#world .peer-mark[data-id=\"{y}\"]');")), 'zaznaczenie drugiej osoby widać na mapie (ramka z imieniem)')
+    # zwijanie jest osobiste
+    E(f"MM.change(() => {{ MM.get('{dst}').fold = true; }});"); pg.wait_for_timeout(600)
+    ok(E2(f"return !!MM.get('{dst}').fold;") is False and E(f"return MM.get('{dst}').fold;") is True, 'zwinięcie gałęzi nie zwija jej innym')
+    E(f"MM.change(() => {{ MM.get('{dst}').fold = false; }});")
+    # usuwanie i cofanie
+    gone = E("return MM.sheet().root.ch[2].id;"); n0 = E("return MM.count(MM.sheet().root);")
+    E2(f"MM.ed.select('{gone}'); MM.ed.remove();"); ok(until(lambda: E("return MM.count(MM.sheet().root);") < n0 and not E(f"return !!MM.get('{gone}');")), 'usunięcie gałęzi u wszystkich')
+    E(f"MM.change(() => {{ MM.get('{br}').text = 'Tylko Kuba'; }});"); ok(until(lambda: E2(f"return MM.get('{br}').text;") == 'Tylko Kuba'), 'zmiana po drodze dociera')
+    E2("MM.ui.undo();"); ok(until(lambda: E("return MM.count(MM.sheet().root);") == n0 and E(f"return !!MM.get('{gone}');")), 'cofnięcie (Ctrl+Z) przywraca gałąź u wszystkich')
+    ok(E(f"return MM.get('{br}').text;") == 'Tylko Kuba' and E2(f"return MM.get('{br}').text;") == 'Tylko Kuba', 'cofnięcie u jednej osoby nie kasuje zmian drugiej')
+    # połączenie, arkusz, motyw
+    E("const s = MM.sheet(); MM.change(() => { s.links.push({ id: 'lx1', a: s.root.ch[0].id, b: s.root.ch[1].id, text: 'razem' }); s.theme = 'pastel'; });")
+    E2("MM.ui.addSheet(MM.newSheet('Arkusz Oli', MM.topic('Pomysły Oli', [MM.topic('a'), MM.topic('b')])));")
+    ok(until(lambda: same() and E("return MM.P.sheets.length;") == 2), 'połączenia, motyw i nowy arkusz docierają')
+    ok(E("return MM.P.cur;") == 0 and E2("return MM.P.cur;") == 1, 'każdy ogląda swój arkusz')
+    # edycja tekstu w toku nie jest przerywana
+    E2("MM.ui.switchSheet(0);")
+    E(f"MM.ed.edit('{br}');"); E2(f"MM.change(() => {{ MM.get('{dst}').text = 'Słońce!'; }});"); pg.wait_for_timeout(900)
+    ok(E("return !!MM.ed.editing && document.activeElement.id === 'ted';"), 'zmiany innych nie przerywają pisania')
+    pg.keyboard.type('Wspólna gałąź'); pg.keyboard.press('Enter')
+    ok(until(lambda: same() and E(f"return [MM.get('{br}').text, MM.get('{dst}').text];") == ['Wspólna gałąź', 'Słońce!']), 'po zakończeniu pisania obie zmiany są u obu osób')
+    E("MM.collab.leave();"); ok(until(lambda: E2("return MM.collab.peers.size;") == 0), 'wyjście z pokoju widać u drugiej osoby')
+    E2("MM.collab.leave();")
+    link = room(True)
+    ok(until(same), 'tryb przekaźnika (sieć blokuje WebRTC): mapa dociera')
+    E("MM.change(() => { MM.sheet().root.ch[0].text = 'Przez przekaźnik'; });"); ok(until(lambda: E2("return MM.sheet().root.ch[0].text;") == 'Przez przekaźnik'), 'tryb przekaźnika: zmiany docierają')
+    ok(E("return [...MM.collab.peers.values()][0].via;") == 'relay', 'oznaczenie „przez przekaźnik”')
+    E2("MM.change(() => { MM.P.title = 'Wspólny tytuł'; });"); ok(until(lambda: E("return MM.P.title;") == 'Wspólny tytuł'), 'zmiana nazwy mapy')
+    E("const r = MM.sheet().root; MM.change(() => { for (let i = 0; i < 400; i++) MM.addChild(r.ch[0], 'Duży temat ' + i + ' ' + 'x'.repeat(40)); });")
+    ok(until(same, 20000), 'duża zmiana (400 tematów) dociera w kawałkach przez przekaźnik')
+    E2(f"MM.prefs.brokers = ['ws://127.0.0.1:{BROKER}/mqtt']; MM.savePrefs();"); pg2.reload(); pg2.wait_for_timeout(400)
+    ok(until(lambda: E2("return !!MM.collab.room && MM.collab.peers.size === 1 && MM.P.title === 'Wspólny tytuł';")), 'odświeżenie strony wraca do pokoju')
+    pg2.click('#collabBtn'); pg2.wait_for_timeout(150); ok(pg2.locator('.modal .co-p').count() == 2, 'okno współpracy pokazuje uczestników')
+    pg2.screenshot(path=os.path.join(OUT, 'wspolna-praca.png'))
+    E("MM.collab.leave();"); E2("MM.collab.leave();"); ctx2.close()
     b.close()
 
 errs = [e for e in errs if 'favicon' not in e]
