@@ -80,8 +80,10 @@ const tick = () => (clock = Math.max(clock + 1, Math.floor(Date.now() / 1000)));
 const cmp = (a, b) => (a[0] - b[0]) || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
 /** nowa lub wczytana mapa: wszystko jest „bazą” */
 CO.reset = () => { uniq(MM.P); base = extract(MM.P); ver = new Map([...base.keys()].map(k => [k, [0, '']])); fresh = false; };
-/** po każdej lokalnej zmianie: podpis autora, nowe wersje, wysłanie zmian (także w trakcie pisania czy przeciągania) */
-CO.scan = () => {
+/** po każdej lokalnej zmianie: podpis autora, nowe wersje, wysłanie zmian (także w trakcie pisania czy przeciągania).
+    Zaległe zmiany innych wczytujemy dopiero po wysłaniu własnych – inaczej własna, jeszcze niewysłana zmiana by przepadła. */
+CO.scan = () => { sendLocal(); flushQueue(); };
+function sendLocal() {
   uniq(MM.P); let cur = extract(MM.P); const items = []; const me = MM.me();
   if (fresh) { base = cur; return; } // czekamy na mapę od reszty pokoju – zastąpi tymczasową
   for (const [k, v] of cur) if (base.get(k) !== v) {
@@ -94,10 +96,10 @@ CO.scan = () => {
   for (const k of base.keys()) if (!cur.has(k)) { const vv = [tick(), me.id]; ver.set(k, vv); items.push([k, null, vv]); }
   base = cur;
   if (items.length && CO.room) broadcast({ t: 'ops', items });
-  flushQueue(); // zaległe zmiany innych wczytujemy dopiero po wysłaniu własnych – inaczej własna zmiana by przepadła
-};
+}
 /** zmiany od innych */
 function applyItems(items) {
+  sendLocal(); // coś zmienione lokalnie, a jeszcze niewysłane – najpierw to
   const acc = [];
   for (const [k, v, vv] of items) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
   if (!acc.length) return false;
