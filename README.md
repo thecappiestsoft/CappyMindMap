@@ -2,7 +2,7 @@
 
 🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiMindMap na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimindmap/)
 
-**Mapy myśli w przeglądarce do nauki, notatek, burzy mózgów i planowania.** Wpisujesz pomysły, a mapa sama się układa: <kbd>Tab</kbd> dodaje gałąź, <kbd>Enter</kbd> dodaje kolejny pomysł. Program działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.
+**Mapy myśli w przeglądarce do nauki, notatek, burzy mózgów i planowania.** Wpisujesz pomysły, a mapa sama się układa: <kbd>Tab</kbd> dodaje gałąź, <kbd>Enter</kbd> dodaje kolejny pomysł. Program działa bez instalacji i bez internetu (internet jest potrzebny tylko do wspólnej pracy na żywo), a pliki zostają na Twoim komputerze.
 
 👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/KapiMindMap.html` (działa nawet z pendrive’a).
 
@@ -37,6 +37,20 @@
 - **Linie:** krzywe zwężające się jak gałęzie drzewa, łamane albo proste. Do tego regulacja odstępów.
 - **🎤 Prezentacja** (<kbd>F5</kbd>): pełny ekran pokazuje po kolei każdą główną gałąź z płynnym przybliżeniem.
 - Interfejs **PL/EN**, jasny i ciemny.
+
+### 👥 Wspólna praca na żywo (bez przechowywania danych)
+- **👥 Razem → Utwórz pokój** tworzy link. Kto go otworzy, widzi mapę i każdą zmianę na bieżąco: nowe tematy, teksty, kolory, ikony, połączenia i arkusze. Świetne do burzy mózgów w grupie albo wspólnej notatki z lekcji.
+- **🙂 Kim jestem**: imię i kolor zapisują się **tylko w tej przeglądarce**, nie ma kont ani haseł. Inni widzą Cię w pasku, a temat, który masz zaznaczony, ma ramkę z Twoim imieniem. W panelu tematu widać, kto ostatnio go zmienił.
+- **Nic nie jest przechowywane na serwerze.** Program działa jako zwykła strona (np. GitHub Pages):
+  - Dane idą **bezpośrednio między przeglądarkami** (WebRTC) i są szyfrowane (AES-GCM) kluczem z części linku po `#`, której przeglądarka nigdy nie wysyła do serwera.
+  - Do zestawienia połączenia służą publiczne brokery MQTT przez szyfrowany WebSocket (`broker.emqx.io`, `broker.hivemq.com`). Dostają wyłącznie zaszyfrowane wiadomości, bez zatrzymywania (QoS 0, bez `retain`).
+  - Gdy sieć (np. szkolna) blokuje połączenie bezpośrednie, te same zaszyfrowane wiadomości idą przez broker. W oknie współpracy widać wtedy „przez przekaźnik”.
+  - Zamiast publicznych brokerów można wpisać własne w ustawieniach przeglądarki: `localStorage['kapimindmap.prefs'].brokers`.
+- Zmiany łączą się bez konfliktów: każdy temat, jego miejsce w drzewie, kolejność podtematów, połączenie i arkusz ma własną wersję. Dwie osoby mogą naraz dopisywać tematy do tej samej gałęzi, a zmiana tekstu u jednej i przeniesienie tematu u drugiej łączą się w jedno. Przy tym samym polu wygrywa późniejsza zmiana.
+- Zwijanie gałęzi, przybliżenie i oglądany arkusz są osobiste, więc nie przeszkadzają innym. Pisanie tekstu nie jest przerywane cudzymi zmianami.
+- Ctrl+Z cofa tylko Twoje zmiany. Po odświeżeniu strony wracasz do pokoju.
+- Mapa zostaje tylko na urządzeniach uczestników (autozapis). Warto zapisać ją też do pliku 💾.
+- **Kto ma link, może edytować mapę.** Wysyłaj go tylko swojej grupie.
 
 ### Gotowe przykłady
 Burza mózgów, plan nauki do sprawdzianu, notatka z lekcji (Układ Słoneczny), plan projektu, pomysł na grę, analiza SWOT, lektura – analiza („Mały Książę”).
@@ -86,9 +100,10 @@ Czysty JavaScript bez bibliotek i bez kroku budowania.
 - `js/office.js`: rasteryzacja, BMP, PDF, DOCX, PPTX, druk
 - `js/editor.js`: widok, klawiatura, mysz i dotyk, przeciąganie, edycja w miejscu, schowek
 - `js/io.js`: wszystkie eksporty i importy
-- `js/ui.js`: menu, panel boczny, arkusze, okna, ekran startowy, prezentacja
+- `js/collab.js`: „kim jestem”, wersje zmian (LWW) dla drzewa tematów, szyfrowanie, minimalny klient MQTT przez WebSocket, WebRTC, uczestnicy i ich zaznaczenia
+- `js/ui.js`: menu, panel boczny, arkusze, okna, ekran startowy, prezentacja, okno wspólnej pracy
 - `js/app.js`: start, zapis i odczyt, autozapis
-- `tools/test.py`: testy w Chromium (Playwright): wszystkie szablony × układy × motywy, edycja klawiaturą, przeciąganie myszą, druk czarno-biały, wszystkie eksporty, import z powrotem, otwieranie w LibreOffice
+- `tools/test.py`: testy w Chromium (Playwright): wszystkie szablony × układy × motywy, edycja klawiaturą, przeciąganie myszą, druk czarno-biały, wszystkie eksporty, import z powrotem, otwieranie w LibreOffice, wspólna praca dwóch przeglądarek (WebRTC i tryb przekaźnika, jednoczesne zmiany tej samej gałęzi, cofanie, pisanie w trakcie cudzych zmian, powrót po odświeżeniu) z lokalnym brokerem `tools/mqtt_broker.py`
 - `tools/bundle.js`: wersja w jednym pliku `dist/KapiMindMap.html`
 
 Uruchomienie testów:
@@ -98,6 +113,10 @@ pip install playwright pypdf python-docx python-pptx
 python -m playwright install chromium
 python tools/test.py
 ```
+
+## Źródła
+
+- OASIS, *MQTT Version 3.1.1*, 2014; W3C, *WebRTC: Real-Time Communication in Browsers*; W3C, *Web Cryptography API* (AES-GCM).
 
 ## Licencja
 

@@ -42,7 +42,7 @@ UI.confirm = (title, msg, cb, okLbl) => { const m = UI.modal(`<div class="mh">${
 /* ---------- pasek górny i menu ---------- */
 UI.renderTop = () => {
   $('#title').value = MM.P.title; $('#title').style.width = Math.max(140, Math.min(280, MM.measure(MM.P.title, 15, true) + 30)) + 'px';
-  $('#langBtn').textContent = MM.lang.toUpperCase();
+  $('#langBtn').textContent = MM.lang.toUpperCase(); $('#collabBtn .co-l').textContent = ' ' + t('Razem', 'Together');
   $$('[data-l]').forEach(el => { const [pl, en] = el.dataset.l.split('|'); if (el.dataset.lt === 'title') el.title = t(pl, en); else if (el.dataset.lt === 'ph') el.placeholder = t(pl, en); else el.textContent = t(pl, en); });
   $('#undoBtn').disabled = !MM.hist.undo.length; $('#redoBtn').disabled = !MM.hist.redo.length;
   document.title = `${MM.P.title} – KapiMindMap`;
@@ -55,6 +55,7 @@ const MENUS = {
     { icon: '💾', label: t('Zapisz', 'Save'), key: 'Ctrl+S', on: () => MM.app.save() }, { icon: '📑', label: t('Zapisz jako…', 'Save as…'), key: 'Ctrl+Shift+S', on: () => MM.app.save(true) },
     '-', { icon: '📥', label: t('Importuj…', 'Import…'), on: () => UI.importDlg() }, { icon: '📤', label: t('Eksportuj…', 'Export…'), key: 'Ctrl+E', on: () => UI.exportDlg() },
     { icon: '🖨️', label: t('Drukuj…', 'Print…'), key: 'Ctrl+P', on: () => UI.printDlg() }, { icon: '📋', label: t('Kopiuj obraz mapy', 'Copy map image'), on: () => MM.io.copyImage() },
+    '-', { icon: '👥', label: t('Wspólna praca na żywo…', 'Work together live…'), on: () => UI.collabDlg() }, { icon: '🙂', label: t('Kim jestem…', 'Who am I…'), on: () => UI.meDlg() },
   ],
   edit: () => [
     { icon: '↶', label: t('Cofnij', 'Undo'), key: 'Ctrl+Z', on: UI.undo }, { icon: '↷', label: t('Ponów', 'Redo'), key: 'Ctrl+Y', on: UI.redo }, '-',
@@ -112,7 +113,7 @@ function topicTab(sh) {
   const n = ns[0]; const root = sh.root; const multi = ns.length > 1; const L = ed.lay && ed.lay.by.get(n.id);
   const ic = n.icons || []; const isL1 = !multi && MM.parentOf(n.id) === root;
   return `<div class="ins-title"><span class="big-ic" style="background:${L ? L.col : '#6366f1'}">${n === root ? '🧠' : L && L.d === 1 ? '🌿' : '🍃'}</span><b>${multi ? t('Zaznaczone tematy', 'Selected topics') + ': ' + ns.length : n === root ? t('Temat główny', 'Central topic') : L ? t('Temat – poziom', 'Topic – level') + ' ' + L.d : t('Temat', 'Topic')}</b></div>
-${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label></div>`}
+${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label>${n.by && n.by.n ? `<p class="hint ed"><span class="av" style="background:${esc(n.by.c || '#94a3b8')}">${esc(MM.initials(n.by.n))}</span> ${t('ostatnio zmienił(a)', 'last changed by')} <b>${esc(n.by.n)}</b>${n.by.at ? ' · ' + esc(new Date(n.by.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''}</div>`}
 <div class="ins-sec"><div class="ins-h">🎨 ${t('Kolor gałęzi', 'Branch colour')}</div><div class="colors"><button class="sw none${!n.color ? ' on' : ''}" data-color="" title="${t('automatyczny', 'automatic')}"></button>${SW.map(c => `<button class="sw${n.color === c ? ' on' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}<label class="sw pick" title="${t('inny kolor', 'custom colour')}"><input type="color" data-k="color" value="${n.color || '#6366f1'}"></label></div>
 <div class="ins-h">${t('Kształt', 'Shape')}</div><div class="seg">${Object.entries(MM.SHAPES).map(([k, f]) => `<button class="${(n.shape || 'auto') === k ? 'on' : ''}" data-shape="${k}">${esc(f())}</button>`).join('')}</div>
 <div class="row"><div class="seg"><button class="${n.bold ? 'on' : ''}" data-tog="bold"><b>B</b></button><button class="${n.italic ? 'on' : ''}" data-tog="italic"><i>I</i></button></div>${isL1 && sh.layout === 'map' ? `<span class="fld inl">${t('Strona', 'Side')}</span><div class="seg">${[['', t('auto', 'auto')], ['L', '⬅'], ['R', '➡']].map(([v, l]) => `<button class="${(n.side || '') === v ? 'on' : ''}" data-side="${v}">${l}</button>`).join('')}</div>` : ''}</div></div>
@@ -205,10 +206,10 @@ UI.clearSearch = (silent) => { $('#q').value = ''; ED().hits.clear(); $('#qn').t
 /* ---------- status ---------- */
 UI.status = () => {
   const sh = MM.sheet(); const s = stat(sh);
-  $('#stLeft').innerHTML = `<span>🧠 ${t('tematy', 'topics')}: <b>${s.n}</b></span><span>${esc(MM.LAYOUTS[sh.layout] ? MM.LAYOUTS[sh.layout]() : '')}</span><span>${esc(MM.th(sh).name())}</span>${s.tasks ? `<span>✅ ${s.done}/${s.tasks}</span>` : ''}<span class="st-save">${esc(MM.app.savedLabel())}</span>`;
+  $('#stLeft').innerHTML = `<span>🧠 ${t('tematy', 'topics')}: <b>${s.n}</b></span><span>${esc(MM.LAYOUTS[sh.layout] ? MM.LAYOUTS[sh.layout]() : '')}</span><span>${esc(MM.th(sh).name())}</span>${s.tasks ? `<span>✅ ${s.done}/${s.tasks}</span>` : ''}${MM.collab.room ? `<span class="st-co">👥 ${t('na żywo', 'live')}: ${MM.collab.peers.size + 1} ${t('os.', 'ppl')}</span>` : ''}<span class="st-save">${esc(MM.app.savedLabel())}</span>`;
 };
 UI.afterRender = () => {
-  UI.renderTop(); UI.status();
+  UI.renderTop(); UI.status(); MM.collab && MM.collab.afterRender();
   const ae = document.activeElement; const inSide = ae && $('#insp').contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
   if (!inSide) UI.renderSide();
   const ol = $('#olTa'); if (ol && document.activeElement !== ol) ol.value = MM.toOutline(MM.sheet().root);
@@ -300,7 +301,7 @@ ${recent.length ? `<div class="st-sec">${t('Ostatnie mapy', 'Recent maps')}</div
 };
 UI.help = () => {
   const K = [['Tab / Insert', t('nowy temat podrzędny', 'new subtopic')], ['Enter', t('nowy temat równorzędny (Shift – przed)', 'new sibling (Shift – before)')], [t('pisanie', 'typing'), t('zastępuje tekst zaznaczonego tematu', 'replaces the selected topic text')], ['F2', t('edytuj tekst (Shift+Enter – nowa linia)', 'edit text (Shift+Enter – new line)')], ['Del', t('usuń temat z gałęzią', 'delete topic and branch')], [t('strzałki', 'arrows'), t('przejdź do sąsiedniego tematu', 'move to a neighbouring topic')], ['Alt+↑ / ↓', t('przesuń temat wyżej / niżej', 'move topic up / down')], [t('Spacja', 'Space'), t('zwiń / rozwiń gałąź', 'collapse / expand')], ['Ctrl+1…3', t('priorytet 1–3', 'priority 1–3')], ['Ctrl+L', t('połącz z innym tematem', 'connect to another topic')], ['Ctrl+K', t('odnośnik WWW', 'hyperlink')], ['Ctrl+B / I', t('pogrubienie / kursywa', 'bold / italic')], ['Ctrl+C / X / V / D', t('kopiuj / wytnij / wklej / duplikuj', 'copy / cut / paste / duplicate')], ['Ctrl+Z / Y', t('cofnij / ponów', 'undo / redo')], ['Ctrl+F', t('szukaj', 'find')], ['Ctrl+0', t('dopasuj widok', 'fit view')], ['Ctrl + ' + t('kółko', 'wheel'), t('powiększenie', 'zoom')], ['F5', t('prezentacja', 'presentation')], ['Ctrl+S / O / E / P', t('zapisz / otwórz / eksportuj / drukuj', 'save / open / export / print')]];
-  UI.modal(`<div class="mh">⌨️ ${t('Skróty i wskazówki', 'Shortcuts & tips')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb help"><table>${K.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><ul><li>${t('Przeciągnij temat na inny – stanie się jego tematem podrzędnym. Upuść przy górnej lub dolnej krawędzi – trafi przed lub za niego.', 'Drag a topic onto another to make it a subtopic. Drop near the top or bottom edge to place it before or after.')}</li><li>${t('Wklej (Ctrl+V) listę z wcięciami, notatkę Markdown lub mapę Mermaid – powstaną z niej gałęzie.', 'Paste (Ctrl+V) an indented list, Markdown or a Mermaid map – it becomes branches.')}</li><li>${t('Zakładka „Konspekt” pozwala pisać mapę jak zwykłą listę.', 'The “Outline” tab lets you write the map as a plain list.')}</li><li>${t('Prezentacja pokazuje po kolei każdą główną gałąź (← → lub kliknięcie).', 'Presentation shows each main branch in turn (← → or click).')}</li></ul></div>`, 'wide');
+  UI.modal(`<div class="mh">⌨️ ${t('Skróty i wskazówki', 'Shortcuts & tips')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb help"><table>${K.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><ul><li>${t('Przeciągnij temat na inny – stanie się jego tematem podrzędnym. Upuść przy górnej lub dolnej krawędzi – trafi przed lub za niego.', 'Drag a topic onto another to make it a subtopic. Drop near the top or bottom edge to place it before or after.')}</li><li>${t('Wklej (Ctrl+V) listę z wcięciami, notatkę Markdown lub mapę Mermaid – powstaną z niej gałęzie.', 'Paste (Ctrl+V) an indented list, Markdown or a Mermaid map – it becomes branches.')}</li><li>${t('Zakładka „Konspekt” pozwala pisać mapę jak zwykłą listę.', 'The “Outline” tab lets you write the map as a plain list.')}</li><li>${t('Prezentacja pokazuje po kolei każdą główną gałąź (← → lub kliknięcie).', 'Presentation shows each main branch in turn (← → or click).')}</li><li>${t('<b>👥 Razem</b> – wspólna praca na żywo: wyślij link z okna współpracy, a każda zmiana od razu pojawi się u wszystkich. Nic nie jest przechowywane na serwerze.', '<b>👥 Together</b> – live teamwork: send the link from the collaboration window and every change appears for everyone at once. Nothing is stored on a server.')}</li></ul></div>`, 'wide');
 };
 UI.about = () => UI.modal(`<div class="mh">ℹ️ ${t('O programie', 'About')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb about"><div class="st-logo">${MM.LOGO(72)}</div><h2>KapiMindMap 1.0</h2><p>${t('Program do tworzenia map myśli w przeglądarce. Działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.', 'A mind-mapping app in your browser. No install, works offline, your files stay on your computer.')}</p><p>${t('Formaty', 'Formats')}: .KapiMindMap, XMind, FreeMind/Freeplane, OPML, Markdown, Mermaid, PlantUML, PNG, JPG, WebP, BMP, SVG, PDF, DOCX, PPTX, HTML, TXT.</p><p>${t('Licencja', 'Licence')}: MIT · © 2026 <a href="https://cappysoft.pl" target="_blank" rel="noopener">CappySoft.pl</a></p></div>`, 'small');
 
@@ -334,10 +335,58 @@ window.addEventListener('resize', () => { if (UI.presenting) { clearTimeout(UI._
 UI.endPresent = () => { UI.presenting = false; document.body.classList.remove('present'); ED().presentFocus = null; try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } MM.render(); if (UI.prevView) ED().animateTo(UI.prevView, 300); };
 
 /* ---------- start interfejsu ---------- */
+/* ---------- kim jestem ---------- */
+UI.meDlg = (cb, sticky) => {
+  const me = MM.me(); let color = me.color;
+  const m = UI.modal(`<div class="mh">🙂 ${t('Kim jesteś?', 'Who are you?')}${sticky ? '' : '<button class="btn xs ghost" data-close>✕</button>'}</div><div class="mb">
+<p class="hint">${t('Imię i kolor zapisują się <b>tylko w tej przeglądarce</b>, nie ma kont ani haseł. Przy wspólnej pracy inni widzą, kto jest w pokoju, który temat ma zaznaczony i kto ostatnio go zmienił.', 'Your name and colour are saved <b>only in this browser</b>, with no accounts or passwords. When working together, others see who is in the room, which topic they have selected and who changed it last.')}</p>
+<label class="fld"><span>${t('Imię', 'Name')}</span><input class="big" data-me="name" value="${esc(me.name)}" maxlength="40" placeholder="${t('np. Ola', 'e.g. Ola')}"></label>
+<div class="fld"><span>${t('Kolor', 'Colour')}</span><div class="swatches">${MM.COLORS.map(c => `<button class="sw${c === color ? ' on' : ''}" data-mc="${c}" style="background:${c}"></button>`).join('')}</div></div></div>
+<div class="mf">${sticky ? '' : `<button class="btn" data-close>${t('Anuluj', 'Cancel')}</button>`}<button class="btn pri" data-ok>OK</button></div>`, 'small' + (sticky ? ' sticky' : ''));
+  const inp = m.querySelector('[data-me="name"]'); setTimeout(() => inp.focus(), 30);
+  m.addEventListener('click', ev => { const c = ev.target.closest('[data-mc]'); if (c) { color = c.dataset.mc; m.querySelectorAll('[data-mc]').forEach(b => b.classList.toggle('on', b === c)); } });
+  const ok = () => { const v = inp.value.trim(); if (!v) { inp.focus(); inp.classList.add('err'); return; } UI.closeModal(); MM.setMe(v, color); MM.render(); UI.toast('🙂 ' + t('Cześć', 'Hi') + ', ' + v + '!'); cb && cb(); };
+  m.querySelector('[data-ok]').onclick = ok; inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') ok(); });
+};
+
+/* ---------- wspólna praca ---------- */
+UI.collabDlg = () => {
+  const CO = MM.collab; if (!MM.me().name) return UI.meDlg(() => UI.collabDlg());
+  const draw = m => {
+    const st = CO.status(); const me = MM.me();
+    m.querySelector('.mb').innerHTML = !CO.room ? `<div class="co-hero">👥</div><p>${t('Twórzcie tę mapę myśli razem i na żywo, np. podczas burzy mózgów w grupie. Każdy nowy temat, zmiana tekstu, koloru czy połączenia od razu pojawia się u wszystkich.', 'Build this mind map together, live – e.g. in a group brainstorm. Every new topic and every change of text, colour or connection appears for everyone at once.')}</p>
+<ul class="co-list"><li>🔒 ${t('<b>Nic nie jest przechowywane na serwerze.</b> Dane idą bezpośrednio między waszymi przeglądarkami, zaszyfrowane kluczem z linku.', '<b>Nothing is stored on a server.</b> Data goes straight between your browsers, encrypted with a key from the link.')}</li><li>📡 ${t('Do zestawienia połączenia (albo gdy szkolna sieć blokuje połączenie bezpośrednie) służy publiczny przekaźnik. Widzi tylko zaszyfrowane wiadomości i ich nie zapisuje.', 'A public relay is used to set up the connection (or when a school network blocks direct connections). It sees only encrypted messages and does not save them.')}</li><li>🌿 ${t('Każdy zwija i przybliża mapę po swojemu – to nie przeszkadza innym.', 'Everyone collapses and zooms the map their own way – it does not disturb others.')}</li><li>💾 ${t('Mapa zostaje na urządzeniach uczestników. Zapisz ją też do pliku 💾.', 'The map stays on the participants’ devices. Save it to a file 💾 as well.')}</li></ul>
+<div class="row2"><button class="btn pri" data-co="create">🔗 ${t('Utwórz pokój dla tej mapy', 'Create a room for this map')}</button></div>
+<div class="fld"><span>${t('…albo dołącz: wklej link od kolegi', '…or join: paste a link from a friend')}</span><div class="row2"><input data-co="link" placeholder="https://…#kmm=…"><button class="btn" data-co="join">${t('Dołącz', 'Join')}</button></div></div>
+<p class="hint">${t('Dołączenie zastąpi otwartą mapę wspólną. Obecna trafi na listę ostatnich map.', 'Joining replaces the open map with the shared one. The current one goes to recent maps.')}</p>`
+      : `<p>${t('Wyślij ten link osobom, z którymi pracujesz (np. w Teams lub e-dzienniku). <b>Kto ma link, może edytować mapę.</b>', 'Send this link to the people you work with (e.g. in Teams or a class chat). <b>Anyone with the link can edit the map.</b>')}</p>
+<div class="row2 co-link"><input readonly value="${esc(CO.link())}"><button class="btn pri" data-co="copy">📋 ${t('Kopiuj', 'Copy')}</button></div>
+<div class="ins-h">${t('W pokoju', 'In the room')}</div><div class="co-peers"><div class="co-p"><span class="av" style="background:${esc(me.color)}">${esc(MM.initials(me.name))}</span><b>${esc(me.name)}</b><small>${t('ty', 'you')}</small></div>${[...CO.peers.values()].map(p => `<div class="co-p"><span class="av" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span><b>${esc(p.name)}</b><small>${p.via === 'p2p' ? '🔒 ' + t('bezpośrednio', 'direct') : '🔒 ' + t('przez przekaźnik', 'via relay')}</small></div>`).join('') || `<p class="hint">${t('Czekam, aż ktoś dołączy…', 'Waiting for someone to join…')}</p>`}</div>
+<p class="hint">📡 ${t('Przekaźniki', 'Relays')}: ${st.brokers}/${CO.room.mq.length} ${st.brokers ? '✔' : t('– łączenie… (wspólna praca w kartach tej przeglądarki działa i bez nich)', '– connecting… (tabs in this browser work without them)')}</p>
+<div class="row2"><button class="btn" data-co="me">🙂 ${t('Zmień imię lub kolor', 'Change name or colour')}</button><button class="btn danger" data-co="leave">🚪 ${t('Opuść pokój', 'Leave the room')}</button></div>`;
+  };
+  const m = UI.modal(`<div class="mh">👥 ${t('Wspólna praca', 'Work together')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb co"></div>`, '');
+  draw(m); const iv = setInterval(() => { if (!document.body.contains(m)) return clearInterval(iv); if (!m.querySelector('[data-co="link"]:focus')) draw(m); }, 1500);
+  m.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-co]'); if (!b || b.tagName === 'INPUT') return; const k = b.dataset.co;
+    if (k === 'create') { await MM.collab.create(); draw(m); UI.copy(MM.collab.link()); }
+    if (k === 'copy') UI.copy(MM.collab.link());
+    if (k === 'leave') { MM.collab.leave(); draw(m); }
+    if (k === 'me') UI.meDlg(() => UI.collabDlg());
+    if (k === 'join') { const v = m.querySelector('[data-co="link"]').value; if (!/kmm=/.test(v)) { UI.toast('⛔ ' + t('To nie jest link do pokoju KapiMindMap.', 'This is not a KapiMindMap room link.'), 'err'); return; } UI.closeModal(); UI.joinFlow(v.slice(v.indexOf('#'))); }
+  });
+  m.addEventListener('keydown', e => e.stopPropagation());
+};
+UI.joinFlow = (hash) => {
+  const go = async () => { await MM.collab.join(hash); UI.toast('🔗 ' + t('Łączę ze wspólną mapą…', 'Connecting to the shared map…')); setTimeout(() => { if (MM.collab.room && !MM.collab.peers.size) UI.toast('⏳ ' + t('Nikogo jeszcze nie ma w pokoju – mapa pojawi się, gdy ktoś z linkiem będzie online.', 'Nobody is in the room yet – the map appears when someone with the link is online.')); }, 9000); };
+  UI.closeModal(); if (!MM.me().name) UI.meDlg(go, true); else go();
+};
+
 UI.init = () => {
   $('#newBtn').onclick = () => UI.start(); $('#openBtn').onclick = () => MM.app.open(); $('#saveBtn').onclick = () => MM.app.save(); $('#printBtn').onclick = () => UI.printDlg();
   $('#undoBtn').onclick = UI.undo; $('#redoBtn').onclick = UI.redo; $('#addBtn').onclick = () => ED().addChild(); $('#sibBtn').onclick = () => ED().addSibling(); $('#linkBtn').onclick = () => ED().startLink(); $('#presentBtn').onclick = () => UI.present();
   $('#impBtn').onclick = () => UI.importDlg(); $('#expBtn').onclick = () => UI.exportDlg(); $('#langBtn').onclick = () => MM.app.setLang(MM.lang === 'pl' ? 'en' : 'pl'); $('#themeBtn').onclick = () => MM.app.theme(); $('#helpBtn').onclick = UI.help;
+  $('#collabBtn').onclick = () => UI.collabDlg();
   $('#zIn').onclick = () => ED().zoomAt(ED().view().z * 1.2); $('#zOut').onclick = () => ED().zoomAt(ED().view().z / 1.2); $('#zFit').onclick = () => ED().fit(true); $('#zoomLbl').onclick = () => ED().zoomAt(1);
   $('#title').addEventListener('change', e => { MM.change(() => { MM.P.title = e.target.value.trim() || 'KapiMindMap'; }); });
   $('#title').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });

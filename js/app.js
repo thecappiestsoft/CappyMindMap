@@ -14,15 +14,17 @@ APP.theme = () => { const d = !document.body.classList.contains('dark'); documen
 
 /* ---------- projekt ---------- */
 APP.newProject = (tpl) => {
+  if (MM.collab.room) MM.collab.leave();
   const sh = tpl ? tpl.make() : MM.newSheet(t('Mapa', 'Map'), MM.topic(t('Główny temat', 'Central topic')));
   if (!tpl && document.body.classList.contains('dark')) sh.theme = 'ciemny';
-  MM.P = MM.newProject(sh); MM.P.title = tpl ? tpl.name() : t('Nowa mapa myśli', 'New mind map');
+  MM.P = MM.newProject(sh); MM.P.title = tpl ? tpl.name() : t('Nowa mapa myśli', 'New mind map'); MM.collab.reset();
   APP.handle = null; MM.clearHist(); MM.ed.sel.clear(); MM.ed.sel.add(sh.root.id); MM.ed.focus = sh.root.id; MM.ui.renderAll(); APP.autosave();
   setTimeout(() => { MM.ed.fit(); if (!tpl) { const v = MM.ed.view(); v.z = Math.min(v.z, 1.2); const r = $('#stage').getBoundingClientRect(); v.x = r.width / 2; v.y = r.height / 2; MM.ed.applyView(); MM.ed.edit(sh.root.id); } }, 30);
 };
 APP.loadProject = (obj, name) => {
   try { MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
-  const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
+  if (MM.collab.room) MM.collab.leave(); delete obj.room;
+  const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.collab.reset(); MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
   APP.autosave(); APP.addRecent();
   if (name) MM.ui.toast('📂 ' + t('Otwarto', 'Opened') + ': ' + name);
 };
@@ -69,9 +71,10 @@ APP.init = () => {
   if (tp) { P = MM.newProject(tp.make()); P.title = tp.name(); }
   if (!P) { const s = MM.TEMPLATES[0].make(); P = MM.newProject(s); P.title = MM.TEMPLATES[0].name(); }
   MM.P = P; const needFit = !MM.sheet().view || !!tp;
-  MM.ed.init(); MM.ui.init(); MM.ui.renderAll();
+  MM.collab.reset(); MM.ed.init(); MM.ui.init(); MM.ui.renderAll();
   requestAnimationFrame(() => { if (needFit) MM.ed.fit(); else MM.render(); });
-  if (!Q.get('nostart') && !tp && !MM.prefs.seen) MM.ui.start(true);
+  if (/kmm=/.test(location.hash)) MM.ui.joinFlow();
+  else if (!Q.get('nostart') && !tp && !MM.prefs.seen) MM.ui.start(true);
   MM.prefs.seen = true; MM.savePrefs();
   window.addEventListener('beforeunload', () => { try { localStorage.setItem(AUTO, serialize()); } catch (e) { } });
 };

@@ -90,7 +90,7 @@ ED.commitEdit = (cancel) => {
   const e = ED.editing; if (!e) return; ED.editing = null; const ta = $('#ted'); ta.style.display = 'none';
   const n = MM.get(e.id); if (!n) return;
   let v = ta.value.replace(/\s+$/, ''); if (cancel) v = e.orig;
-  if (e.isNew && !v.trim() && cancel) { MM.remove([e.id]); MM.hist.undo.pop(); MM.render(); return; }
+  if (e.isNew && !v.trim() && cancel) { MM.remove([e.id]); MM.hist.undo.pop(); MM.dirty(); MM.render(); return; }
   if (!v.trim()) v = e.isNew ? t('Nowy temat', 'New topic') : e.orig || t('Temat', 'Topic');
   if (v !== n.text) { if (e.isNew) { n.text = v; MM.dirty(); MM.render(); } else MM.change(() => { n.text = v; }); } else MM.render();
   if (n === MM.sheet().root && MM.P.sheets.length === 1 && (!MM.P.title || MM.P.title === e.orig)) { MM.P.title = n.text.split('\n')[0]; MM.ui.renderTop(); }

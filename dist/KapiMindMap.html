@@ -320,6 +320,27 @@ body.present .main { grid-template-columns: 1fr 0; } body.present .pres-bar { di
 .top { min-width: 0; overflow: hidden; } .top > * { flex-shrink: 0; } .title-in { flex-shrink: 1; min-width: 90px; }
 .exp.pr { grid-template-columns: 1fr 320px; } .exp.pr .exp-prev .thumb svg { max-height: 400px; }
 
+/* --- tożsamość i wspólna praca na żywo --- */
+#collabBtn { display: inline-flex; align-items: center; gap: 0; }
+#collabBtn.live { background: #16a34a; border-color: #bbf7d0; box-shadow: 0 0 0 3px rgba(34, 197, 94, .35); animation: livep 2.4s infinite; padding: 3px 8px 3px 12px; } @keyframes livep { 50% { box-shadow: 0 0 0 6px rgba(34, 197, 94, .12); } }
+#collabBtn.live .co-i, #collabBtn.live .co-l { display: none; }
+.peers { display: inline-flex; align-items: center; }
+.pe { width: 24px; height: 24px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 10px; font-weight: 800; border: 2px solid #fff; margin-left: -6px; box-shadow: 0 1px 4px rgba(0, 0, 0, .25); }
+.pe.relay { border-style: dashed; } .pe.more { background: #14532d; font-size: 9.5px; }
+.pe-st { color: #bbf7d0; font-size: 11px; margin-left: 4px; } .pe-st.bad { color: #fecaca; }
+.av { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; color: #fff; font-size: 9.5px; font-weight: 800; vertical-align: middle; flex-shrink: 0; }
+.hint.ed { display: flex; align-items: center; gap: 6px; margin-top: 2px; } .hint.ed .av { width: 18px; height: 18px; font-size: 8px; }
+input.err { border-color: var(--err) !important; box-shadow: 0 0 0 3px rgba(220, 38, 38, .15); }
+.co-hero { font-size: 40px; text-align: center; } .co-list { padding-left: 4px; list-style: none; } .co-list li { margin: 6px 0; font-size: 12.5px; }
+.co .row2 { margin: 10px 0; } .co input { padding: 7px 9px; border: 1px solid var(--line2); border-radius: 8px; background: var(--panel); color: var(--text); }
+.co-link input { font-family: var(--mono); font-size: 11.5px; flex: 3 !important; } .co-link .btn { flex: 1 !important; }
+.co-peers { display: flex; flex-direction: column; gap: 5px; margin-bottom: 8px; } .co-p { display: flex; align-items: center; gap: 8px; } .co-p .av { width: 26px; height: 26px; font-size: 10.5px; } .co-p small { color: var(--muted); }
+.st-co { color: #16a34a; font-weight: 700; }
+@media (max-width: 1700px) { #collabBtn { padding: 5px 8px; } #collabBtn .co-l { display: none; } }
+@media (max-width: 1500px) { .search input { width: 120px; } }
+@media (max-width: 1400px) { #printBtn, #impBtn { display: none; } }
+@media (max-width: 1500px) { body.co-live .search input { width: 96px; } body.co-live #presentBtn, body.co-live #themeBtn { display: none; } }
+
 </style>
 </head>
 <body>
@@ -351,6 +372,7 @@ body.present .main { grid-template-columns: 1fr 0; } body.present .pres-bar { di
     </div>
     <div class="search"><input id="q" type="search" data-l="Szukaj… (Ctrl+F)|Find… (Ctrl+F)" data-lt="ph"><span id="qn"></span></div>
     <div class="sp"></div>
+    <button id="collabBtn" class="tb-btn" data-l="Wspólna praca na żywo|Work together live" data-lt="title"><span class="co-i">👥</span><span class="co-l"> Razem</span><span id="peers" class="peers" style="display:none"></span></button>
     <button id="impBtn" class="ib" data-l="Importuj (XMind, FreeMind, Markdown…)|Import (XMind, FreeMind, Markdown…)" data-lt="title">📥</button>
     <button id="expBtn" class="tb-btn pri" data-l="📤 Eksportuj|📤 Export">📤 Eksportuj</button>
     <button id="langBtn" class="ib txt" title="PL / EN">PL</button>
@@ -586,7 +608,7 @@ MM.change = (fn, opts = {}) => {
   lastKey = opts.merge || ''; lastAt = now;
   fn(); MM.dirty(); MM.render();
 };
-MM.dirty = () => { MM.app && MM.app.autosave(); };
+MM.dirty = () => { MM.collab && MM.collab.scan(); MM.app && MM.app.autosave(); };
 
 /* ---------- operacje na drzewie ---------- */
 MM.addChild = (parent, text = '', at = -1) => { const n = MM.topic(text); if (at < 0 || at > parent.ch.length) parent.ch.push(n); else parent.ch.splice(at, 0, n); parent.fold = false; return n; };
@@ -1188,7 +1210,7 @@ ED.commitEdit = (cancel) => {
   const e = ED.editing; if (!e) return; ED.editing = null; const ta = $('#ted'); ta.style.display = 'none';
   const n = MM.get(e.id); if (!n) return;
   let v = ta.value.replace(/\s+$/, ''); if (cancel) v = e.orig;
-  if (e.isNew && !v.trim() && cancel) { MM.remove([e.id]); MM.hist.undo.pop(); MM.render(); return; }
+  if (e.isNew && !v.trim() && cancel) { MM.remove([e.id]); MM.hist.undo.pop(); MM.dirty(); MM.render(); return; }
   if (!v.trim()) v = e.isNew ? t('Nowy temat', 'New topic') : e.orig || t('Temat', 'Topic');
   if (v !== n.text) { if (e.isNew) { n.text = v; MM.dirty(); MM.render(); } else MM.change(() => { n.text = v; }); } else MM.render();
   if (n === MM.sheet().root && MM.P.sheets.length === 1 && (!MM.P.title || MM.P.title === e.orig)) { MM.P.title = n.text.split('\n')[0]; MM.ui.renderTop(); }
@@ -1755,6 +1777,284 @@ void decodeXml;
 
 </script>
 <script>
+/* KapiMindMap · „kim jestem” na tym urządzeniu i wspólna praca na żywo bez serwera z danymi.
+   Tożsamość (imię, kolor) zostaje tylko w tej przeglądarce. Współpraca: dane idą bezpośrednio między przeglądarkami (WebRTC),
+   szyfrowane kluczem z części linku po „#”, której nie dostaje żaden serwer. Do zestawienia połączenia (albo gdy sieć blokuje
+   połączenie bezpośrednie) służą publiczne brokery MQTT – widzą tylko zaszyfrowane wiadomości i niczego nie zapisują.
+   Ten sam mechanizm co w KapiPlanner, dopasowany do drzewa tematów. */
+'use strict';
+(function () {
+const { t, esc, $ } = MM;
+const CO = MM.collab = { room: null, peers: new Map(), forceRelay: false, synced: false, brokers: ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], bc: true };
+MM.COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899', '#64748b'];
+
+/* ============ tożsamość na tym urządzeniu ============ */
+const rnd = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return a; };
+const b64u = a => btoa(String.fromCharCode(...a)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+MM.me = () => { const p = MM.prefs; if (!p.me || !p.me.id) { p.me = Object.assign({ id: b64u(rnd(6)), name: '', color: MM.COLORS[Math.floor(Math.random() * MM.COLORS.length)] }, p.me || {}); MM.savePrefs(); } return p.me; };
+MM.setMe = (name, color) => { const m = MM.me(); m.name = String(name || '').trim().slice(0, 40); if (color) m.color = color; MM.savePrefs(); CO.presence(); CO.renderPeers(); };
+MM.initials = s => { const w = String(s || '?').trim().split(/\s+/).filter(Boolean); return ((w[0] || '?')[0] + (w.length > 1 ? w[w.length - 1][0] : (w[0] || '')[1] || '')).toUpperCase(); };
+
+/* ============ śledzenie zmian ============ */
+// Mapę dzielimy na „encje”: treść każdego tematu, jego rodzica, kolejność podtematów, połączenia, ustawienia arkuszy,
+// kolejność arkuszy i tytuł. Każda ma wersję [zegar, urządzenie]; wygrywa nowsza (LWW). Dzięki temu dwie osoby mogą naraz
+// dopisywać gałęzie, zmieniać różne tematy, a nawet ten sam temat (tekst u jednej, przeniesienie u drugiej) bez utraty zmian.
+// Zwinięcie gałęzi i widok (przybliżenie, bieżący arkusz) są osobiste – nie przeszkadzają innym.
+const SEP = '\u0001';
+const LOCAL = ['ch', 'fold'];
+let ver = new Map(), base = new Map(), clock = 0, fresh = false;
+const content = n => { const o = {}; for (const k of Object.keys(n)) if (!LOCAL.includes(k)) o[k] = n[k]; return JSON.stringify(o); };
+/** tematy o powtórzonym id (np. z wklejenia starego pliku) dostają nowe id – inaczej nie dałoby się ich śledzić */
+function uniq(P) { for (const s of P.sheets) { const seen = new Set(); MM.walk(s.root, n => { if (seen.has(n.id)) n.id = MM.uid('t'); seen.add(n.id); }); } }
+function extract(P) {
+  const m = new Map();
+  for (const s of P.sheets) {
+    const sid = s.id; const meta = {};
+    for (const k of Object.keys(s)) if (!['root', 'links', 'view'].includes(k)) meta[k] = s[k];
+    meta.root = s.root.id; m.set('S:' + sid, JSON.stringify(meta));
+    MM.walk(s.root, (n, p) => {
+      const k = sid + SEP + n.id; m.set('n:' + k, content(n)); m.set('p:' + k, JSON.stringify(p ? p.id : ''));
+      if (n.ch.length) m.set('o:' + k, JSON.stringify(n.ch.map(c => c.id)));
+    });
+    for (const l of s.links || []) m.set('l:' + sid + SEP + l.id, JSON.stringify(l));
+  }
+  m.set('o:s', JSON.stringify(P.sheets.map(s => s.id)));
+  m.set('m', JSON.stringify({ title: P.title }));
+  return m;
+}
+function rebuild(P, m) {
+  const views = new Map(), folds = new Set(); const curId = (P.sheets[P.cur] || P.sheets[0] || {}).id;
+  for (const s of P.sheets) { views.set(s.id, s.view); MM.walk(s.root, n => { if (n.fold) folds.add(s.id + SEP + n.id); }); }
+  const ids = []; const seenS = new Set();
+  for (const id of JSON.parse(m.get('o:s') || '[]')) if (m.has('S:' + id) && !seenS.has(id)) { ids.push(id); seenS.add(id); }
+  for (const k of m.keys()) if (k.startsWith('S:') && !seenS.has(k.slice(2))) { ids.push(k.slice(2)); seenS.add(k.slice(2)); }
+  const sheets = [];
+  for (const sid of ids) {
+    const meta = JSON.parse(m.get('S:' + sid)); const pre = sid + SEP;
+    const topics = new Map(), kids = new Map();
+    for (const [k, v] of m) if (k.startsWith('n:' + pre)) topics.set(k.slice(2 + pre.length), JSON.parse(v));
+    for (const id of topics.keys()) { const par = JSON.parse(m.get('p:' + pre + id) || '""'); if (par && par !== id) { if (!kids.has(par)) kids.set(par, []); kids.get(par).push(id); } }
+    if (!topics.has(meta.root)) continue;
+    const seen = new Set([meta.root]);
+    const build = id => {
+      const n = Object.assign({}, topics.get(id)); n.id = id; n.ch = [];
+      const mine = kids.get(id) || []; const set = new Set(mine);
+      const order = JSON.parse(m.get('o:' + pre + id) || '[]').filter(c => set.has(c));
+      const rest = mine.filter(c => !order.includes(c)).sort();
+      for (const c of [...order, ...rest]) if (!seen.has(c)) { seen.add(c); n.ch.push(build(c)); }
+      if (folds.has(pre + id) && n.ch.length) n.fold = true;
+      return n;
+    };
+    const root = build(meta.root); delete meta.root;
+    const links = []; for (const [k, v] of m) if (k.startsWith('l:' + pre)) links.push(JSON.parse(v));
+    sheets.push(Object.assign(meta, { id: sid, root, links, view: views.get(sid) || null }));
+  }
+  if (sheets.length) P.sheets = sheets;
+  const ci = P.sheets.findIndex(s => s.id === curId); P.cur = ci >= 0 ? ci : Math.min(P.cur | 0, P.sheets.length - 1);
+  if (m.has('m')) Object.assign(P, JSON.parse(m.get('m')));
+  return P;
+}
+const tick = () => (clock = Math.max(clock + 1, Math.floor(Date.now() / 1000)));
+const cmp = (a, b) => (a[0] - b[0]) || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
+/** nowa lub wczytana mapa: wszystko jest „bazą” */
+CO.reset = () => { uniq(MM.P); base = extract(MM.P); ver = new Map([...base.keys()].map(k => [k, [0, '']])); fresh = false; };
+/** po każdej lokalnej zmianie: podpis autora, nowe wersje, wysłanie zmian (także w trakcie pisania czy przeciągania) */
+CO.scan = () => {
+  uniq(MM.P); let cur = extract(MM.P); const items = []; const me = MM.me();
+  if (fresh) { base = cur; return; } // czekamy na mapę od reszty pokoju – zastąpi tymczasową
+  for (const [k, v] of cur) if (base.get(k) !== v) {
+    if (CO.room && me.name && k.startsWith('n:')) {
+      const [sid, id] = k.slice(2).split(SEP); const sh = MM.P.sheets.find(s => s.id === sid); const n = sh && MM.get(id, sh);
+      if (n) { n.by = { n: me.name, c: me.color, at: new Date().toISOString() }; cur.set(k, content(n)); }
+    }
+    const vv = [tick(), me.id]; ver.set(k, vv); items.push([k, cur.get(k), vv]);
+  }
+  for (const k of base.keys()) if (!cur.has(k)) { const vv = [tick(), me.id]; ver.set(k, vv); items.push([k, null, vv]); }
+  base = cur;
+  if (items.length && CO.room) broadcast({ t: 'ops', items });
+  flushQueue(); // zaległe zmiany innych wczytujemy dopiero po wysłaniu własnych – inaczej własna zmiana by przepadła
+};
+/** zmiany od innych */
+function applyItems(items) {
+  const acc = [];
+  for (const [k, v, vv] of items) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
+  if (!acc.length) return false;
+  const wasFresh = fresh;
+  const patch = P => { const m = fresh ? new Map() : extract(P); for (const [k, v] of acc) { if (v == null) m.delete(k); else m.set(k, v); } return rebuild(P, m); };
+  let P = patch(MM.P);
+  try { P = MM.normalize(P); } catch (e) { console.warn(e); return false; }
+  MM.P = P;
+  if (wasFresh) { fresh = false; MM.clearHist(); MM.ed.sel.clear(); MM.ed.focus = null; }
+  else for (const L of [MM.hist.undo, MM.hist.redo]) for (let i = 0; i < L.length; i++) { try { const o = JSON.parse(L[i]); const q = patch({ sheets: o.sheets, cur: o.cur, title: o.title }); L[i] = JSON.stringify({ sheets: q.sheets.map(s => Object.assign({}, s, { view: null })), cur: q.cur, title: q.title }); } catch (e) { } }
+  base = extract(MM.P); MM.ui.renderAll(); if (wasFresh) setTimeout(() => MM.ed.fit(), 30);
+  MM.app.autosave(); return true;
+}
+let queue = [];
+CO.busy = () => !!(MM.ed && MM.ed.editing) || !!document.querySelector('#stage.dragging');
+function flushQueue() { if (!queue.length || CO.busy()) return; const q = queue; queue = []; applyItems(q.flat()); }
+setInterval(flushQueue, 400);
+const fullState = () => { const out = []; for (const [k, vv] of ver) out.push([k, base.get(k) ?? null, vv]); return out; };
+
+/* ============ szyfrowanie (AES-GCM, klucz z linku) ============ */
+const enc = new TextEncoder(), dec = new TextDecoder();
+async function seal(obj, key) { const iv = rnd(12); const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj)))); const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return out; }
+async function open(bytes) { try { const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, CO.room.key, bytes.slice(12)); return JSON.parse(dec.decode(pt)); } catch (e) { return null; } }
+
+/* ============ minimalny klient MQTT 3.1.1 przez WebSocket (tylko QoS 0, bez zatrzymywania wiadomości) ============ */
+const vlen = n => { const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 128; o.push(b); } while (n); return o; };
+const str = s => { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; };
+const pkt = (h, body) => { const l = vlen(body.length); const a = new Uint8Array(1 + l.length + body.length); a[0] = h; a.set(l, 1); a.set(body, 1 + l.length); return a; };
+class Mqtt {
+  constructor(url, topic, onMsg, onState) {
+    this.url = url; this.topic = topic; this.onMsg = onMsg; this.onState = onState; this.ok = false; this.buf = new Uint8Array(0); this.closed = false; this.tries = 0; this.connect();
+  }
+  connect() {
+    if (this.closed) return; let ws; try { ws = new WebSocket(this.url, 'mqtt'); } catch (e) { return this.retry(); }
+    ws.binaryType = 'arraybuffer'; this.ws = ws;
+    ws.onopen = () => { const id = 'kmm' + b64u(rnd(8)); ws.send(pkt(0x10, Uint8Array.from([...str('MQTT'), 4, 2, 0, 60, ...str(id)]))); };
+    ws.onmessage = e => this.data(new Uint8Array(e.data));
+    ws.onclose = () => { this.ok = false; clearInterval(this.ping); this.onState(); this.retry(); };
+    ws.onerror = () => { };
+  }
+  retry() { if (this.closed) return; clearTimeout(this.rt); this.rt = setTimeout(() => this.connect(), Math.min(30000, 1500 * 2 ** this.tries++)); }
+  data(chunk) {
+    const b = new Uint8Array(this.buf.length + chunk.length); b.set(this.buf); b.set(chunk, this.buf.length); this.buf = b;
+    for (;;) {
+      const B = this.buf; if (B.length < 2) return; let n = 0, mul = 1, i = 1, c; do { if (i >= B.length) return; c = B[i++]; n += (c & 127) * mul; mul *= 128; } while (c & 128);
+      if (B.length < i + n) return; const type = B[0] >> 4, body = B.slice(i, i + n); this.buf = B.slice(i + n);
+      if (type === 2) { if (body[1] === 0) { this.ok = true; this.tries = 0; this.ws.send(pkt(0x82, Uint8Array.from([0, 1, ...str(this.topic), 0]))); this.ping = setInterval(() => { try { this.ws.send(Uint8Array.from([0xc0, 0])); } catch (e) { } }, 30000); this.onState(); } }
+      else if (type === 3) { const tl = (body[0] << 8) | body[1]; let p = 2 + tl; if ((B[0] >> 1) & 3) p += 2; this.onMsg(body.slice(p)); }
+    }
+  }
+  pub(bytes) { if (!this.ok) return false; try { this.ws.send(pkt(0x30, Uint8Array.from([...str(this.topic), ...bytes]))); return true; } catch (e) { return false; } }
+  close() { this.closed = true; clearTimeout(this.rt); clearInterval(this.ping); try { this.ws.send(Uint8Array.from([0xe0, 0])); this.ws.close(); } catch (e) { } }
+}
+CO.Mqtt = Mqtt;
+
+/* ============ kanał zestawiania połączeń (MQTT + karty tej samej przeglądarki) ============ */
+const seen = new Set(); const chunks = new Map(); const MAXC = 12000;
+async function relayOut(env) {
+  const room = CO.room; if (!room) return;
+  // duże wiadomości dzielimy na kawałki
+  const s = JSON.stringify(env); const parts = s.length > MAXC ? Math.ceil(s.length / MAXC) : 1; const L = [];
+  if (parts === 1) L.push(env); else { const id = b64u(rnd(6)); for (let k = 0; k < parts; k++) L.push({ i: b64u(rnd(6)), f: env.f, to: env.to, t: 'ck', id, n: parts, k, d: s.slice(k * MAXC, (k + 1) * MAXC) }); }
+  for (const e of L) { const bytes = await seal(e, room.key); let sent = false; CO.stats.tx++; for (const m of room.mq) sent = m.pub(bytes) || sent; if (room.bc) { try { room.bc.postMessage(bytes); } catch (er) { } } if (!sent && room.mq.length && CO.room === room && room.pending.length < 300) room.pending.push(e); }
+}
+CO.stats = { tx: 0, rx: 0, bad: 0 };
+async function relayIn(bytes) { if (!CO.room) return; CO.stats.rx++; const env = await open(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); if (env) receive(env, 'relay'); else CO.stats.bad++; }
+function receive(env, via) {
+  if (!env || !env.i || seen.has(env.i) || env.f === MM.me().id) return; seen.add(env.i); if (seen.size > 5000) seen.clear();
+  if (env.to && env.to !== MM.me().id) return;
+  if (env.t === 'ck') { let c = chunks.get(env.id); if (!c) { c = []; chunks.set(env.id, c); } c[env.k] = env.d; if (c.filter(x => x != null).length === env.n) { chunks.delete(env.id); try { receive(JSON.parse(c.join('')), via); } catch (e) { } } return; }
+  handle(env, via);
+}
+
+/* ============ uczestnicy i WebRTC ============ */
+const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
+const peerOf = id => { let p = CO.peers.get(id); if (!p) { p = { id, name: '?', color: '#94a3b8', sel: null, sh: null, seen: Date.now(), via: 'relay' }; CO.peers.set(id, p); p.isNew = true; } p.seen = Date.now(); return p; };
+const mySel = () => ({ s: (MM.ed && MM.ed.focus) || null, sh: MM.P && MM.sheet() ? MM.sheet().id : null });
+function handle(env, via) {
+  const me = MM.me(); if (env.t === 'hello' && env.j && CO.peers.has(env.f) && !CO.peers.get(env.f).isNew) { const o = CO.peers.get(env.f); try { o.pc && o.pc.close(); } catch (e) { } CO.peers.delete(env.f); } // ktoś wrócił po odświeżeniu
+  const p = peerOf(env.f);
+  if (env.n !== undefined) Object.assign(p, { name: String(env.n || '?').slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(env.c) ? env.c : '#94a3b8', sel: typeof env.s === 'string' ? env.s : null, sh: typeof env.sh === 'string' ? env.sh : null });
+  if (p.isNew) { p.isNew = false; send(p, Object.assign({ t: 'hello', n: me.name, c: me.color }, mySel())); send(p, { t: 'ops', items: fullState(), full: 1 }); if (!CO.forceRelay && me.id < p.id) startRtc(p, true); MM.ui.toast('👋 ' + t(`${p.name} dołącza do mapy`, `${p.name} joined the map`)); }
+  if (env.t === 'ops') { const it = env.items || []; if (CO.busy()) queue.push(it); else applyItems(it); if (env.full) CO.synced = true; }
+  if (env.t === 'sdp') rtcSdp(p, env.d); if (env.t === 'ice') { if (p.pc) p.pc.addIceCandidate(env.c).catch(() => { }); }
+  if (env.t === 'bye') { drop(p); }
+  CO.renderPeers();
+}
+function startRtc(p, offerer) {
+  if (p.pc || typeof RTCPeerConnection === 'undefined') return;
+  const pc = p.pc = new RTCPeerConnection({ iceServers: ICE });
+  pc.onicecandidate = e => { if (e.candidate) send(p, { t: 'ice', c: e.candidate.toJSON() }, true); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === 'failed') { try { pc.close(); } catch (e) { } p.pc = null; p.dc = null; p.via = 'relay'; CO.renderPeers(); } };
+  const setup = dc => { p.dc = dc; dc.onopen = () => { p.via = 'p2p'; CO.renderPeers(); }; dc.onclose = () => { p.via = 'relay'; p.dc = null; CO.renderPeers(); }; dc.onmessage = e => { try { receive(JSON.parse(e.data), 'p2p'); } catch (er) { } }; };
+  if (offerer) { setup(pc.createDataChannel('kmm', { ordered: true })); pc.createOffer().then(o => pc.setLocalDescription(o)).then(() => send(p, { t: 'sdp', d: pc.localDescription.toJSON() }, true)).catch(() => { }); }
+  else pc.ondatachannel = e => setup(e.channel);
+}
+async function rtcSdp(p, d) {
+  if (CO.forceRelay) return;
+  if (d.type === 'offer') { if (p.pc) { try { p.pc.close(); } catch (e) { } p.pc = null; } startRtc(p, false); await p.pc.setRemoteDescription(d); const a = await p.pc.createAnswer(); await p.pc.setLocalDescription(a); send(p, { t: 'sdp', d: p.pc.localDescription.toJSON() }, true); }
+  else if (p.pc) await p.pc.setRemoteDescription(d).catch(() => { });
+}
+function drop(p) { try { p.pc && p.pc.close(); } catch (e) { } CO.peers.delete(p.id); MM.ui.toast('🚪 ' + t(`${p.name} wychodzi`, `${p.name} left`)); CO.renderPeers(); }
+const envOf = (o, to) => Object.assign({ i: b64u(rnd(8)), f: MM.me().id }, to ? { to } : {}, o);
+/** do jednej osoby: bezpośrednio, a gdy się nie da – przez przekaźnik */
+function send(p, o, viaRelay) { const env = envOf(o, p.id); if (!viaRelay && p.dc && p.dc.readyState === 'open') { const s = JSON.stringify(env); if (s.length < 60000) { p.dc.send(s); return; } } relayOut(env); }
+/** do wszystkich: bezpośrednio do połączonych, jedną wiadomością przez przekaźnik do reszty */
+function broadcast(o) {
+  if (!CO.room) return; const env = envOf(o); const s = JSON.stringify(env); let relay = !CO.peers.size;
+  for (const p of CO.peers.values()) { if (p.dc && p.dc.readyState === 'open' && s.length < 60000) p.dc.send(s); else relay = true; }
+  if (relay) relayOut(env);
+}
+
+/* ============ pokój: utworzenie, dołączenie, wyjście ============ */
+const linkOf = r => location.href.split('#')[0] + '#kmm=' + r.id + '.' + r.k;
+CO.link = () => (CO.room ? linkOf(CO.room) : '');
+async function enter(id, k) {
+  const key = await crypto.subtle.importKey('raw', unb64u(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('kapimindmap:' + id))); const topic = 'kapimindmap/v1/' + [...h.slice(0, 16)].map(x => x.toString(16).padStart(2, '0')).join('');
+  const custom = (MM.prefs.brokers || []).filter(Boolean); if (custom.length) CO.brokers = custom;
+  const room = CO.room = { id, k, key, topic, mq: [], bc: null, pending: [] }; MM.P.room = id; MM.app.autosave();
+  room.mq = CO.brokers.map(u => new Mqtt(u, topic, relayIn, () => { flushPending(); CO.renderPeers(); }));
+  if (CO.bc && typeof BroadcastChannel !== 'undefined') { room.bc = new BroadcastChannel('kmm-' + topic); room.bc.onmessage = e => relayIn(new Uint8Array(e.data)); }
+  history.replaceState(null, '', linkOf(room)); CO.presence(true, true);
+  clearInterval(CO.hb); CO.hb = setInterval(() => { CO.presence(true); const now = Date.now(); for (const p of [...CO.peers.values()]) if (now - p.seen > 50000) drop(p); }, 15000);
+  CO.renderPeers();
+}
+function flushPending() { if (!CO.room || !CO.room.pending.length) return; const L = CO.room.pending; CO.room.pending = []; L.forEach(relayOut); }
+/** obecność: imię, kolor, zaznaczony temat i arkusz */
+let presT = 0;
+CO.presence = (now, j) => { if (!CO.room) return; clearTimeout(presT); const go = () => { const me = MM.me(); broadcast(Object.assign({ t: 'hello', n: me.name, c: me.color }, mySel(), j ? { j: 1 } : {})); }; if (now) go(); else presT = setTimeout(go, 150); };
+CO.create = async () => { if (!MM.me().name) return false; if (MM.ed.editing) MM.ed.commitEdit(); CO.reset(); CO.synced = true; await enter(b64u(rnd(9)), b64u(rnd(16))); return true; };
+CO.join = async (hash) => {
+  const m = /kmm=([\w-]+)\.([\w-]+)/.exec(hash || location.hash); if (!m) return false; if (CO.room && CO.room.id === m[1]) return true; if (CO.room) CO.leave(true);
+  if (MM.ed.editing) MM.ed.commitEdit();
+  if (MM.P.room === m[1]) { CO.reset(); CO.synced = false; } // ta sama mapa po odświeżeniu strony – łączymy z resztą
+  else {
+    MM.app.addRecent(); const sh = MM.newSheet(t('Mapa', 'Map'), MM.topic(t('Łączę ze wspólną mapą…', 'Connecting to the shared map…'))); MM.P = MM.newProject(sh); MM.P.title = t('Wspólna mapa…', 'Shared map…');
+    MM.clearHist(); MM.ed.sel.clear(); MM.ed.focus = null; ver = new Map(); base = extract(MM.P); fresh = true; CO.synced = false; MM.ui.renderAll(); setTimeout(() => MM.ed.fit(), 30);
+  }
+  await enter(m[1], m[2]); return true;
+};
+CO.leave = (quiet) => {
+  if (!CO.room) return; broadcast({ t: 'bye' }); const r = CO.room; setTimeout(() => { r.mq.forEach(m => m.close()); r.bc && r.bc.close(); }, 300);
+  for (const p of CO.peers.values()) { try { p.pc && p.pc.close(); } catch (e) { } } CO.peers.clear(); CO.room = null; delete MM.P.room; MM.app.autosave(); clearInterval(CO.hb); fresh = false; queue = [];
+  history.replaceState(null, '', location.href.split('#')[0]); CO.renderPeers(); MM.render(); if (!quiet) MM.ui.toast('🚪 ' + t('Opuszczono pokój. Mapa została na tym urządzeniu.', 'You left the room. The map stays on this device.'));
+};
+CO.status = () => { if (!CO.room) return 'off'; const brokers = CO.room.mq.filter(m => m.ok).length; return { brokers, peers: CO.peers.size, p2p: [...CO.peers.values()].filter(p => p.via === 'p2p').length }; };
+window.addEventListener('hashchange', () => { if (/kmm=/.test(location.hash) && (!CO.room || !location.hash.includes(CO.room.id))) MM.ui.joinFlow(); });
+window.addEventListener('beforeunload', () => { if (CO.room) broadcast({ t: 'bye' }); });
+
+/* ============ widok: uczestnicy w pasku i ich zaznaczenia na mapie ============ */
+CO.renderPeers = () => {
+  const box = $('#peers'); if (!box) return; const me = MM.me();
+  const live = !!CO.room; document.body.classList.toggle('co-live', live); $('#collabBtn') && $('#collabBtn').classList.toggle('live', live);
+  if (!live) { box.innerHTML = ''; box.style.display = 'none'; if ($('#collabBtn')) $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live'); MM.ui.status && MM.ui.status(); return; }
+  const st = CO.status(); box.style.display = ''; const all = [{ name: me.name, color: me.color, via: 'me' }, ...CO.peers.values()]; const shown = all.slice(0, 3);
+  box.innerHTML = shown.map(p => `<span class="pe ${p.via}" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span>`).join('') + (all.length > 3 ? `<span class="pe more">+${all.length - 3}</span>` : '') + `<span class="pe-st${st.brokers || CO.room.bc ? '' : ' bad'}">${st.brokers ? '●' : '○'}</span>`;
+  $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live') + ' – ' + all.map(p => p.name + (p.via === 'me' ? ' (' + t('ty', 'you') + ')' : p.via === 'p2p' ? ' · ' + t('bezpośrednio', 'direct') : ' · ' + t('przez przekaźnik', 'via relay'))).join(', ') + ` · 📡 ${st.brokers}/${CO.room.mq.length}`;
+  CO.marks(); MM.ui.status && MM.ui.status();
+};
+/** ramki wokół tematów zaznaczonych przez inne osoby (na tym samym arkuszu) */
+CO.marks = () => {
+  const w = $('#world'); if (!w) return; const old = w.querySelector('.peer-marks'); if (old) old.remove();
+  if (!CO.room || !MM.ed.lay) return; const sid = MM.sheet().id; let s = '';
+  for (const p of CO.peers.values()) {
+    if (!p.sel || p.sh !== sid) continue; const L = MM.ed.lay.by.get(p.sel); if (!L) continue;
+    const lw = Math.max(26, MM.measure(p.name, 10, true) + 12);
+    s += `<g class="peer-mark" data-peer="${esc(p.id)}" data-id="${esc(p.sel)}"><rect x="${L.x - 5}" y="${L.y - 5}" width="${L.w + 10}" height="${L.h + 10}" rx="10" fill="none" stroke="${esc(p.color)}" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="${L.x + L.w + 5 - lw}" y="${L.y - 15}" width="${lw}" height="16" rx="8" fill="${esc(p.color)}"/><text x="${L.x + L.w + 5 - lw / 2}" y="${L.y - 3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="${esc(MM.FONT)}">${esc(p.name)}</text></g>`;
+  }
+  if (s) w.insertAdjacentHTML('beforeend', `<g class="peer-marks" pointer-events="none">${s}</g>`);
+};
+/** wywoływane po każdym rysowaniu: ramki innych osób i wysłanie własnego zaznaczenia, gdy się zmieniło */
+let lastSel = '';
+CO.afterRender = () => { CO.marks(); const s = mySel(); const k = s.s + '|' + s.sh; if (k !== lastSel) { lastSel = k; CO.presence(); } };
+})();
+
+</script>
+<script>
 /* KapiMindMap · interfejs: menu, panel boczny, arkusze, okna dialogowe, ekran startowy, prezentacja, wyszukiwanie */
 'use strict';
 (function () {
@@ -1799,7 +2099,7 @@ UI.confirm = (title, msg, cb, okLbl) => { const m = UI.modal(`<div class="mh">${
 /* ---------- pasek górny i menu ---------- */
 UI.renderTop = () => {
   $('#title').value = MM.P.title; $('#title').style.width = Math.max(140, Math.min(280, MM.measure(MM.P.title, 15, true) + 30)) + 'px';
-  $('#langBtn').textContent = MM.lang.toUpperCase();
+  $('#langBtn').textContent = MM.lang.toUpperCase(); $('#collabBtn .co-l').textContent = ' ' + t('Razem', 'Together');
   $$('[data-l]').forEach(el => { const [pl, en] = el.dataset.l.split('|'); if (el.dataset.lt === 'title') el.title = t(pl, en); else if (el.dataset.lt === 'ph') el.placeholder = t(pl, en); else el.textContent = t(pl, en); });
   $('#undoBtn').disabled = !MM.hist.undo.length; $('#redoBtn').disabled = !MM.hist.redo.length;
   document.title = `${MM.P.title} – KapiMindMap`;
@@ -1812,6 +2112,7 @@ const MENUS = {
     { icon: '💾', label: t('Zapisz', 'Save'), key: 'Ctrl+S', on: () => MM.app.save() }, { icon: '📑', label: t('Zapisz jako…', 'Save as…'), key: 'Ctrl+Shift+S', on: () => MM.app.save(true) },
     '-', { icon: '📥', label: t('Importuj…', 'Import…'), on: () => UI.importDlg() }, { icon: '📤', label: t('Eksportuj…', 'Export…'), key: 'Ctrl+E', on: () => UI.exportDlg() },
     { icon: '🖨️', label: t('Drukuj…', 'Print…'), key: 'Ctrl+P', on: () => UI.printDlg() }, { icon: '📋', label: t('Kopiuj obraz mapy', 'Copy map image'), on: () => MM.io.copyImage() },
+    '-', { icon: '👥', label: t('Wspólna praca na żywo…', 'Work together live…'), on: () => UI.collabDlg() }, { icon: '🙂', label: t('Kim jestem…', 'Who am I…'), on: () => UI.meDlg() },
   ],
   edit: () => [
     { icon: '↶', label: t('Cofnij', 'Undo'), key: 'Ctrl+Z', on: UI.undo }, { icon: '↷', label: t('Ponów', 'Redo'), key: 'Ctrl+Y', on: UI.redo }, '-',
@@ -1869,7 +2170,7 @@ function topicTab(sh) {
   const n = ns[0]; const root = sh.root; const multi = ns.length > 1; const L = ed.lay && ed.lay.by.get(n.id);
   const ic = n.icons || []; const isL1 = !multi && MM.parentOf(n.id) === root;
   return `<div class="ins-title"><span class="big-ic" style="background:${L ? L.col : '#6366f1'}">${n === root ? '🧠' : L && L.d === 1 ? '🌿' : '🍃'}</span><b>${multi ? t('Zaznaczone tematy', 'Selected topics') + ': ' + ns.length : n === root ? t('Temat główny', 'Central topic') : L ? t('Temat – poziom', 'Topic – level') + ' ' + L.d : t('Temat', 'Topic')}</b></div>
-${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label></div>`}
+${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label>${n.by && n.by.n ? `<p class="hint ed"><span class="av" style="background:${esc(n.by.c || '#94a3b8')}">${esc(MM.initials(n.by.n))}</span> ${t('ostatnio zmienił(a)', 'last changed by')} <b>${esc(n.by.n)}</b>${n.by.at ? ' · ' + esc(new Date(n.by.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''}</div>`}
 <div class="ins-sec"><div class="ins-h">🎨 ${t('Kolor gałęzi', 'Branch colour')}</div><div class="colors"><button class="sw none${!n.color ? ' on' : ''}" data-color="" title="${t('automatyczny', 'automatic')}"></button>${SW.map(c => `<button class="sw${n.color === c ? ' on' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}<label class="sw pick" title="${t('inny kolor', 'custom colour')}"><input type="color" data-k="color" value="${n.color || '#6366f1'}"></label></div>
 <div class="ins-h">${t('Kształt', 'Shape')}</div><div class="seg">${Object.entries(MM.SHAPES).map(([k, f]) => `<button class="${(n.shape || 'auto') === k ? 'on' : ''}" data-shape="${k}">${esc(f())}</button>`).join('')}</div>
 <div class="row"><div class="seg"><button class="${n.bold ? 'on' : ''}" data-tog="bold"><b>B</b></button><button class="${n.italic ? 'on' : ''}" data-tog="italic"><i>I</i></button></div>${isL1 && sh.layout === 'map' ? `<span class="fld inl">${t('Strona', 'Side')}</span><div class="seg">${[['', t('auto', 'auto')], ['L', '⬅'], ['R', '➡']].map(([v, l]) => `<button class="${(n.side || '') === v ? 'on' : ''}" data-side="${v}">${l}</button>`).join('')}</div>` : ''}</div></div>
@@ -1962,10 +2263,10 @@ UI.clearSearch = (silent) => { $('#q').value = ''; ED().hits.clear(); $('#qn').t
 /* ---------- status ---------- */
 UI.status = () => {
   const sh = MM.sheet(); const s = stat(sh);
-  $('#stLeft').innerHTML = `<span>🧠 ${t('tematy', 'topics')}: <b>${s.n}</b></span><span>${esc(MM.LAYOUTS[sh.layout] ? MM.LAYOUTS[sh.layout]() : '')}</span><span>${esc(MM.th(sh).name())}</span>${s.tasks ? `<span>✅ ${s.done}/${s.tasks}</span>` : ''}<span class="st-save">${esc(MM.app.savedLabel())}</span>`;
+  $('#stLeft').innerHTML = `<span>🧠 ${t('tematy', 'topics')}: <b>${s.n}</b></span><span>${esc(MM.LAYOUTS[sh.layout] ? MM.LAYOUTS[sh.layout]() : '')}</span><span>${esc(MM.th(sh).name())}</span>${s.tasks ? `<span>✅ ${s.done}/${s.tasks}</span>` : ''}${MM.collab.room ? `<span class="st-co">👥 ${t('na żywo', 'live')}: ${MM.collab.peers.size + 1} ${t('os.', 'ppl')}</span>` : ''}<span class="st-save">${esc(MM.app.savedLabel())}</span>`;
 };
 UI.afterRender = () => {
-  UI.renderTop(); UI.status();
+  UI.renderTop(); UI.status(); MM.collab && MM.collab.afterRender();
   const ae = document.activeElement; const inSide = ae && $('#insp').contains(ae) && (ae.tagName === 'TEXTAREA' || ae.tagName === 'INPUT');
   if (!inSide) UI.renderSide();
   const ol = $('#olTa'); if (ol && document.activeElement !== ol) ol.value = MM.toOutline(MM.sheet().root);
@@ -2057,7 +2358,7 @@ ${recent.length ? `<div class="st-sec">${t('Ostatnie mapy', 'Recent maps')}</div
 };
 UI.help = () => {
   const K = [['Tab / Insert', t('nowy temat podrzędny', 'new subtopic')], ['Enter', t('nowy temat równorzędny (Shift – przed)', 'new sibling (Shift – before)')], [t('pisanie', 'typing'), t('zastępuje tekst zaznaczonego tematu', 'replaces the selected topic text')], ['F2', t('edytuj tekst (Shift+Enter – nowa linia)', 'edit text (Shift+Enter – new line)')], ['Del', t('usuń temat z gałęzią', 'delete topic and branch')], [t('strzałki', 'arrows'), t('przejdź do sąsiedniego tematu', 'move to a neighbouring topic')], ['Alt+↑ / ↓', t('przesuń temat wyżej / niżej', 'move topic up / down')], [t('Spacja', 'Space'), t('zwiń / rozwiń gałąź', 'collapse / expand')], ['Ctrl+1…3', t('priorytet 1–3', 'priority 1–3')], ['Ctrl+L', t('połącz z innym tematem', 'connect to another topic')], ['Ctrl+K', t('odnośnik WWW', 'hyperlink')], ['Ctrl+B / I', t('pogrubienie / kursywa', 'bold / italic')], ['Ctrl+C / X / V / D', t('kopiuj / wytnij / wklej / duplikuj', 'copy / cut / paste / duplicate')], ['Ctrl+Z / Y', t('cofnij / ponów', 'undo / redo')], ['Ctrl+F', t('szukaj', 'find')], ['Ctrl+0', t('dopasuj widok', 'fit view')], ['Ctrl + ' + t('kółko', 'wheel'), t('powiększenie', 'zoom')], ['F5', t('prezentacja', 'presentation')], ['Ctrl+S / O / E / P', t('zapisz / otwórz / eksportuj / drukuj', 'save / open / export / print')]];
-  UI.modal(`<div class="mh">⌨️ ${t('Skróty i wskazówki', 'Shortcuts & tips')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb help"><table>${K.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><ul><li>${t('Przeciągnij temat na inny – stanie się jego tematem podrzędnym. Upuść przy górnej lub dolnej krawędzi – trafi przed lub za niego.', 'Drag a topic onto another to make it a subtopic. Drop near the top or bottom edge to place it before or after.')}</li><li>${t('Wklej (Ctrl+V) listę z wcięciami, notatkę Markdown lub mapę Mermaid – powstaną z niej gałęzie.', 'Paste (Ctrl+V) an indented list, Markdown or a Mermaid map – it becomes branches.')}</li><li>${t('Zakładka „Konspekt” pozwala pisać mapę jak zwykłą listę.', 'The “Outline” tab lets you write the map as a plain list.')}</li><li>${t('Prezentacja pokazuje po kolei każdą główną gałąź (← → lub kliknięcie).', 'Presentation shows each main branch in turn (← → or click).')}</li></ul></div>`, 'wide');
+  UI.modal(`<div class="mh">⌨️ ${t('Skróty i wskazówki', 'Shortcuts & tips')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb help"><table>${K.map(([k, v]) => `<tr><td><kbd>${esc(k)}</kbd></td><td>${esc(v)}</td></tr>`).join('')}</table><ul><li>${t('Przeciągnij temat na inny – stanie się jego tematem podrzędnym. Upuść przy górnej lub dolnej krawędzi – trafi przed lub za niego.', 'Drag a topic onto another to make it a subtopic. Drop near the top or bottom edge to place it before or after.')}</li><li>${t('Wklej (Ctrl+V) listę z wcięciami, notatkę Markdown lub mapę Mermaid – powstaną z niej gałęzie.', 'Paste (Ctrl+V) an indented list, Markdown or a Mermaid map – it becomes branches.')}</li><li>${t('Zakładka „Konspekt” pozwala pisać mapę jak zwykłą listę.', 'The “Outline” tab lets you write the map as a plain list.')}</li><li>${t('Prezentacja pokazuje po kolei każdą główną gałąź (← → lub kliknięcie).', 'Presentation shows each main branch in turn (← → or click).')}</li><li>${t('<b>👥 Razem</b> – wspólna praca na żywo: wyślij link z okna współpracy, a każda zmiana od razu pojawi się u wszystkich. Nic nie jest przechowywane na serwerze.', '<b>👥 Together</b> – live teamwork: send the link from the collaboration window and every change appears for everyone at once. Nothing is stored on a server.')}</li></ul></div>`, 'wide');
 };
 UI.about = () => UI.modal(`<div class="mh">ℹ️ ${t('O programie', 'About')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb about"><div class="st-logo">${MM.LOGO(72)}</div><h2>KapiMindMap 1.0</h2><p>${t('Program do tworzenia map myśli w przeglądarce. Działa bez instalacji i bez internetu, a pliki zostają na Twoim komputerze.', 'A mind-mapping app in your browser. No install, works offline, your files stay on your computer.')}</p><p>${t('Formaty', 'Formats')}: .KapiMindMap, XMind, FreeMind/Freeplane, OPML, Markdown, Mermaid, PlantUML, PNG, JPG, WebP, BMP, SVG, PDF, DOCX, PPTX, HTML, TXT.</p><p>${t('Licencja', 'Licence')}: MIT · © 2026 <a href="https://cappysoft.pl" target="_blank" rel="noopener">CappySoft.pl</a></p></div>`, 'small');
 
@@ -2091,10 +2392,58 @@ window.addEventListener('resize', () => { if (UI.presenting) { clearTimeout(UI._
 UI.endPresent = () => { UI.presenting = false; document.body.classList.remove('present'); ED().presentFocus = null; try { document.fullscreenElement && document.exitFullscreen(); } catch (e) { } MM.render(); if (UI.prevView) ED().animateTo(UI.prevView, 300); };
 
 /* ---------- start interfejsu ---------- */
+/* ---------- kim jestem ---------- */
+UI.meDlg = (cb, sticky) => {
+  const me = MM.me(); let color = me.color;
+  const m = UI.modal(`<div class="mh">🙂 ${t('Kim jesteś?', 'Who are you?')}${sticky ? '' : '<button class="btn xs ghost" data-close>✕</button>'}</div><div class="mb">
+<p class="hint">${t('Imię i kolor zapisują się <b>tylko w tej przeglądarce</b>, nie ma kont ani haseł. Przy wspólnej pracy inni widzą, kto jest w pokoju, który temat ma zaznaczony i kto ostatnio go zmienił.', 'Your name and colour are saved <b>only in this browser</b>, with no accounts or passwords. When working together, others see who is in the room, which topic they have selected and who changed it last.')}</p>
+<label class="fld"><span>${t('Imię', 'Name')}</span><input class="big" data-me="name" value="${esc(me.name)}" maxlength="40" placeholder="${t('np. Ola', 'e.g. Ola')}"></label>
+<div class="fld"><span>${t('Kolor', 'Colour')}</span><div class="swatches">${MM.COLORS.map(c => `<button class="sw${c === color ? ' on' : ''}" data-mc="${c}" style="background:${c}"></button>`).join('')}</div></div></div>
+<div class="mf">${sticky ? '' : `<button class="btn" data-close>${t('Anuluj', 'Cancel')}</button>`}<button class="btn pri" data-ok>OK</button></div>`, 'small' + (sticky ? ' sticky' : ''));
+  const inp = m.querySelector('[data-me="name"]'); setTimeout(() => inp.focus(), 30);
+  m.addEventListener('click', ev => { const c = ev.target.closest('[data-mc]'); if (c) { color = c.dataset.mc; m.querySelectorAll('[data-mc]').forEach(b => b.classList.toggle('on', b === c)); } });
+  const ok = () => { const v = inp.value.trim(); if (!v) { inp.focus(); inp.classList.add('err'); return; } UI.closeModal(); MM.setMe(v, color); MM.render(); UI.toast('🙂 ' + t('Cześć', 'Hi') + ', ' + v + '!'); cb && cb(); };
+  m.querySelector('[data-ok]').onclick = ok; inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') ok(); });
+};
+
+/* ---------- wspólna praca ---------- */
+UI.collabDlg = () => {
+  const CO = MM.collab; if (!MM.me().name) return UI.meDlg(() => UI.collabDlg());
+  const draw = m => {
+    const st = CO.status(); const me = MM.me();
+    m.querySelector('.mb').innerHTML = !CO.room ? `<div class="co-hero">👥</div><p>${t('Twórzcie tę mapę myśli razem i na żywo, np. podczas burzy mózgów w grupie. Każdy nowy temat, zmiana tekstu, koloru czy połączenia od razu pojawia się u wszystkich.', 'Build this mind map together, live – e.g. in a group brainstorm. Every new topic and every change of text, colour or connection appears for everyone at once.')}</p>
+<ul class="co-list"><li>🔒 ${t('<b>Nic nie jest przechowywane na serwerze.</b> Dane idą bezpośrednio między waszymi przeglądarkami, zaszyfrowane kluczem z linku.', '<b>Nothing is stored on a server.</b> Data goes straight between your browsers, encrypted with a key from the link.')}</li><li>📡 ${t('Do zestawienia połączenia (albo gdy szkolna sieć blokuje połączenie bezpośrednie) służy publiczny przekaźnik. Widzi tylko zaszyfrowane wiadomości i ich nie zapisuje.', 'A public relay is used to set up the connection (or when a school network blocks direct connections). It sees only encrypted messages and does not save them.')}</li><li>🌿 ${t('Każdy zwija i przybliża mapę po swojemu – to nie przeszkadza innym.', 'Everyone collapses and zooms the map their own way – it does not disturb others.')}</li><li>💾 ${t('Mapa zostaje na urządzeniach uczestników. Zapisz ją też do pliku 💾.', 'The map stays on the participants’ devices. Save it to a file 💾 as well.')}</li></ul>
+<div class="row2"><button class="btn pri" data-co="create">🔗 ${t('Utwórz pokój dla tej mapy', 'Create a room for this map')}</button></div>
+<div class="fld"><span>${t('…albo dołącz: wklej link od kolegi', '…or join: paste a link from a friend')}</span><div class="row2"><input data-co="link" placeholder="https://…#kmm=…"><button class="btn" data-co="join">${t('Dołącz', 'Join')}</button></div></div>
+<p class="hint">${t('Dołączenie zastąpi otwartą mapę wspólną. Obecna trafi na listę ostatnich map.', 'Joining replaces the open map with the shared one. The current one goes to recent maps.')}</p>`
+      : `<p>${t('Wyślij ten link osobom, z którymi pracujesz (np. w Teams lub e-dzienniku). <b>Kto ma link, może edytować mapę.</b>', 'Send this link to the people you work with (e.g. in Teams or a class chat). <b>Anyone with the link can edit the map.</b>')}</p>
+<div class="row2 co-link"><input readonly value="${esc(CO.link())}"><button class="btn pri" data-co="copy">📋 ${t('Kopiuj', 'Copy')}</button></div>
+<div class="ins-h">${t('W pokoju', 'In the room')}</div><div class="co-peers"><div class="co-p"><span class="av" style="background:${esc(me.color)}">${esc(MM.initials(me.name))}</span><b>${esc(me.name)}</b><small>${t('ty', 'you')}</small></div>${[...CO.peers.values()].map(p => `<div class="co-p"><span class="av" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span><b>${esc(p.name)}</b><small>${p.via === 'p2p' ? '🔒 ' + t('bezpośrednio', 'direct') : '🔒 ' + t('przez przekaźnik', 'via relay')}</small></div>`).join('') || `<p class="hint">${t('Czekam, aż ktoś dołączy…', 'Waiting for someone to join…')}</p>`}</div>
+<p class="hint">📡 ${t('Przekaźniki', 'Relays')}: ${st.brokers}/${CO.room.mq.length} ${st.brokers ? '✔' : t('– łączenie… (wspólna praca w kartach tej przeglądarki działa i bez nich)', '– connecting… (tabs in this browser work without them)')}</p>
+<div class="row2"><button class="btn" data-co="me">🙂 ${t('Zmień imię lub kolor', 'Change name or colour')}</button><button class="btn danger" data-co="leave">🚪 ${t('Opuść pokój', 'Leave the room')}</button></div>`;
+  };
+  const m = UI.modal(`<div class="mh">👥 ${t('Wspólna praca', 'Work together')}<button class="btn xs ghost" data-close>✕</button></div><div class="mb co"></div>`, '');
+  draw(m); const iv = setInterval(() => { if (!document.body.contains(m)) return clearInterval(iv); if (!m.querySelector('[data-co="link"]:focus')) draw(m); }, 1500);
+  m.addEventListener('click', async ev => {
+    const b = ev.target.closest('[data-co]'); if (!b || b.tagName === 'INPUT') return; const k = b.dataset.co;
+    if (k === 'create') { await MM.collab.create(); draw(m); UI.copy(MM.collab.link()); }
+    if (k === 'copy') UI.copy(MM.collab.link());
+    if (k === 'leave') { MM.collab.leave(); draw(m); }
+    if (k === 'me') UI.meDlg(() => UI.collabDlg());
+    if (k === 'join') { const v = m.querySelector('[data-co="link"]').value; if (!/kmm=/.test(v)) { UI.toast('⛔ ' + t('To nie jest link do pokoju KapiMindMap.', 'This is not a KapiMindMap room link.'), 'err'); return; } UI.closeModal(); UI.joinFlow(v.slice(v.indexOf('#'))); }
+  });
+  m.addEventListener('keydown', e => e.stopPropagation());
+};
+UI.joinFlow = (hash) => {
+  const go = async () => { await MM.collab.join(hash); UI.toast('🔗 ' + t('Łączę ze wspólną mapą…', 'Connecting to the shared map…')); setTimeout(() => { if (MM.collab.room && !MM.collab.peers.size) UI.toast('⏳ ' + t('Nikogo jeszcze nie ma w pokoju – mapa pojawi się, gdy ktoś z linkiem będzie online.', 'Nobody is in the room yet – the map appears when someone with the link is online.')); }, 9000); };
+  UI.closeModal(); if (!MM.me().name) UI.meDlg(go, true); else go();
+};
+
 UI.init = () => {
   $('#newBtn').onclick = () => UI.start(); $('#openBtn').onclick = () => MM.app.open(); $('#saveBtn').onclick = () => MM.app.save(); $('#printBtn').onclick = () => UI.printDlg();
   $('#undoBtn').onclick = UI.undo; $('#redoBtn').onclick = UI.redo; $('#addBtn').onclick = () => ED().addChild(); $('#sibBtn').onclick = () => ED().addSibling(); $('#linkBtn').onclick = () => ED().startLink(); $('#presentBtn').onclick = () => UI.present();
   $('#impBtn').onclick = () => UI.importDlg(); $('#expBtn').onclick = () => UI.exportDlg(); $('#langBtn').onclick = () => MM.app.setLang(MM.lang === 'pl' ? 'en' : 'pl'); $('#themeBtn').onclick = () => MM.app.theme(); $('#helpBtn').onclick = UI.help;
+  $('#collabBtn').onclick = () => UI.collabDlg();
   $('#zIn').onclick = () => ED().zoomAt(ED().view().z * 1.2); $('#zOut').onclick = () => ED().zoomAt(ED().view().z / 1.2); $('#zFit').onclick = () => ED().fit(true); $('#zoomLbl').onclick = () => ED().zoomAt(1);
   $('#title').addEventListener('change', e => { MM.change(() => { MM.P.title = e.target.value.trim() || 'KapiMindMap'; }); });
   $('#title').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
@@ -2128,15 +2477,17 @@ APP.theme = () => { const d = !document.body.classList.contains('dark'); documen
 
 /* ---------- projekt ---------- */
 APP.newProject = (tpl) => {
+  if (MM.collab.room) MM.collab.leave();
   const sh = tpl ? tpl.make() : MM.newSheet(t('Mapa', 'Map'), MM.topic(t('Główny temat', 'Central topic')));
   if (!tpl && document.body.classList.contains('dark')) sh.theme = 'ciemny';
-  MM.P = MM.newProject(sh); MM.P.title = tpl ? tpl.name() : t('Nowa mapa myśli', 'New mind map');
+  MM.P = MM.newProject(sh); MM.P.title = tpl ? tpl.name() : t('Nowa mapa myśli', 'New mind map'); MM.collab.reset();
   APP.handle = null; MM.clearHist(); MM.ed.sel.clear(); MM.ed.sel.add(sh.root.id); MM.ed.focus = sh.root.id; MM.ui.renderAll(); APP.autosave();
   setTimeout(() => { MM.ed.fit(); if (!tpl) { const v = MM.ed.view(); v.z = Math.min(v.z, 1.2); const r = $('#stage').getBoundingClientRect(); v.x = r.width / 2; v.y = r.height / 2; MM.ed.applyView(); MM.ed.edit(sh.root.id); } }, 30);
 };
 APP.loadProject = (obj, name) => {
   try { MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
-  const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
+  if (MM.collab.room) MM.collab.leave(); delete obj.room;
+  const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.collab.reset(); MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
   APP.autosave(); APP.addRecent();
   if (name) MM.ui.toast('📂 ' + t('Otwarto', 'Opened') + ': ' + name);
 };
@@ -2183,9 +2534,10 @@ APP.init = () => {
   if (tp) { P = MM.newProject(tp.make()); P.title = tp.name(); }
   if (!P) { const s = MM.TEMPLATES[0].make(); P = MM.newProject(s); P.title = MM.TEMPLATES[0].name(); }
   MM.P = P; const needFit = !MM.sheet().view || !!tp;
-  MM.ed.init(); MM.ui.init(); MM.ui.renderAll();
+  MM.collab.reset(); MM.ed.init(); MM.ui.init(); MM.ui.renderAll();
   requestAnimationFrame(() => { if (needFit) MM.ed.fit(); else MM.render(); });
-  if (!Q.get('nostart') && !tp && !MM.prefs.seen) MM.ui.start(true);
+  if (/kmm=/.test(location.hash)) MM.ui.joinFlow();
+  else if (!Q.get('nostart') && !tp && !MM.prefs.seen) MM.ui.start(true);
   MM.prefs.seen = true; MM.savePrefs();
   window.addEventListener('beforeunload', () => { try { localStorage.setItem(AUTO, serialize()); } catch (e) { } });
 };

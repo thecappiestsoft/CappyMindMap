@@ -53,7 +53,7 @@ MM.change = (fn, opts = {}) => {
   lastKey = opts.merge || ''; lastAt = now;
   fn(); MM.dirty(); MM.render();
 };
-MM.dirty = () => { MM.app && MM.app.autosave(); };
+MM.dirty = () => { MM.collab && MM.collab.scan(); MM.app && MM.app.autosave(); };
 
 /* ---------- operacje na drzewie ---------- */
 MM.addChild = (parent, text = '', at = -1) => { const n = MM.topic(text); if (at < 0 || at > parent.ch.length) parent.ch.push(n); else parent.ch.splice(at, 0, n); parent.fold = false; return n; };
