@@ -229,6 +229,8 @@ with sync_playwright() as p:
     ok(until(same), 'tryb przekaźnika (sieć blokuje WebRTC): mapa dociera')
     E("MM.change(() => { MM.sheet().root.ch[0].text = 'Przez przekaźnik'; });"); ok(until(lambda: E2("return MM.sheet().root.ch[0].text;") == 'Przez przekaźnik'), 'tryb przekaźnika: zmiany docierają')
     ok(E("return [...MM.collab.peers.values()][0].via;") == 'relay', 'oznaczenie „przez przekaźnik”')
+    E("MM.change(() => { MM.P.title = MM.sheet().root.text; }); MM.ed.edit(MM.sheet().root.id);"); pg.keyboard.type('Planety'); pg.keyboard.press('Enter')
+    ok(until(lambda: E2("return [MM.P.title, MM.sheet().root.text];") == ['Planety', 'Planety']), 'nowy tekst tematu głównego zmienia tytuł mapy także u drugiej osoby')
     E2("MM.change(() => { MM.P.title = 'Wspólny tytuł'; });"); ok(until(lambda: E("return MM.P.title;") == 'Wspólny tytuł'), 'zmiana nazwy mapy')
     E("const r = MM.sheet().root; MM.change(() => { for (let i = 0; i < 400; i++) MM.addChild(r.ch[0], 'Duży temat ' + i + ' ' + 'x'.repeat(40)); });")
     ok(until(same, 20000), 'duża zmiana (400 tematów) dociera w kawałkach przez przekaźnik')
