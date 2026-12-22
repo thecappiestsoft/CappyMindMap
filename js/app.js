@@ -73,6 +73,7 @@ APP.init = () => {
   MM.P = P; const needFit = !MM.sheet().view || !!tp;
   MM.collab.reset(); MM.ed.init(); MM.ui.init(); MM.ui.renderAll();
   requestAnimationFrame(() => { if (needFit) MM.ed.fit(); else MM.render(); });
+  MM.collab.code.boot();
   if (/kmm=/.test(location.hash)) MM.ui.joinFlow();
   else if (!Q.get('nostart') && !tp && !MM.prefs.seen) MM.ui.start(true);
   MM.prefs.seen = true; MM.savePrefs();

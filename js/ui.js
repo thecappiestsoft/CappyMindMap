@@ -357,10 +357,11 @@ UI.collabDlg = () => {
     m.querySelector('.mb').innerHTML = !CO.room ? `<div class="co-hero">👥</div><p>${t('Twórzcie tę mapę myśli razem i na żywo, np. podczas burzy mózgów w grupie. Każdy nowy temat, zmiana tekstu, koloru czy połączenia od razu pojawia się u wszystkich.', 'Build this mind map together, live – e.g. in a group brainstorm. Every new topic and every change of text, colour or connection appears for everyone at once.')}</p>
 <ul class="co-list"><li>🔒 ${t('<b>Nic nie jest przechowywane na serwerze.</b> Dane idą bezpośrednio między waszymi przeglądarkami, zaszyfrowane kluczem z linku.', '<b>Nothing is stored on a server.</b> Data goes straight between your browsers, encrypted with a key from the link.')}</li><li>📡 ${t('Do zestawienia połączenia (albo gdy szkolna sieć blokuje połączenie bezpośrednie) służy publiczny przekaźnik. Widzi tylko zaszyfrowane wiadomości i ich nie zapisuje.', 'A public relay is used to set up the connection (or when a school network blocks direct connections). It sees only encrypted messages and does not save them.')}</li><li>🌿 ${t('Każdy zwija i przybliża mapę po swojemu – to nie przeszkadza innym.', 'Everyone collapses and zooms the map their own way – it does not disturb others.')}</li><li>💾 ${t('Mapa zostaje na urządzeniach uczestników. Zapisz ją też do pliku 💾.', 'The map stays on the participants’ devices. Save it to a file 💾 as well.')}</li></ul>
 <div class="row2"><button class="btn pri" data-co="create">🔗 ${t('Utwórz pokój dla tej mapy', 'Create a room for this map')}</button></div>
-<div class="fld"><span>${t('…albo dołącz: wklej link od kolegi', '…or join: paste a link from a friend')}</span><div class="row2"><input data-co="link" placeholder="https://…#kmm=…"><button class="btn" data-co="join">${t('Dołącz', 'Join')}</button></div></div>
+<div class="fld"><span>${t('…albo dołącz: wpisz kod lub wklej link', '…or join: type a code or paste a link')}</span><div class="row2"><input data-co="link" placeholder="K7MX-4QTR"><button class="btn" data-co="join">${t('Dołącz', 'Join')}</button></div></div>
 <p class="hint">${t('Dołączenie zastąpi otwartą mapę wspólną. Obecna trafi na listę ostatnich map.', 'Joining replaces the open map with the shared one. The current one goes to recent maps.')}</p>`
       : `<p>${t('Wyślij ten link osobom, z którymi pracujesz (np. w Teams lub e-dzienniku). <b>Kto ma link, może edytować mapę.</b>', 'Send this link to the people you work with (e.g. in Teams or a class chat). <b>Anyone with the link can edit the map.</b>')}</p>
 <div class="row2 co-link"><input readonly value="${esc(CO.link())}"><button class="btn pri" data-co="copy">📋 ${t('Kopiuj', 'Copy')}</button></div>
+${CO.code.html()}
 <div class="ins-h">${t('W pokoju', 'In the room')}</div><div class="co-peers"><div class="co-p"><span class="av" style="background:${esc(me.color)}">${esc(MM.initials(me.name))}</span><b>${esc(me.name)}</b><small>${t('ty', 'you')}</small></div>${[...CO.peers.values()].map(p => `<div class="co-p"><span class="av" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span><b>${esc(p.name)}</b><small>${p.via === 'p2p' ? '🔒 ' + t('bezpośrednio', 'direct') : '🔒 ' + t('przez przekaźnik', 'via relay')}</small></div>`).join('') || `<p class="hint">${t('Czekam, aż ktoś dołączy…', 'Waiting for someone to join…')}</p>`}</div>
 <p class="hint">📡 ${t('Przekaźniki', 'Relays')}: ${st.brokers}/${CO.room.mq.length} ${st.brokers ? '✔' : t('– łączenie… (wspólna praca w kartach tej przeglądarki działa i bez nich)', '– connecting… (tabs in this browser work without them)')}</p>
 <div class="row2"><button class="btn" data-co="me">🙂 ${t('Zmień imię lub kolor', 'Change name or colour')}</button><button class="btn danger" data-co="leave">🚪 ${t('Opuść pokój', 'Leave the room')}</button></div>`;
@@ -370,10 +371,11 @@ UI.collabDlg = () => {
   m.addEventListener('click', async ev => {
     const b = ev.target.closest('[data-co]'); if (!b || b.tagName === 'INPUT') return; const k = b.dataset.co;
     if (k === 'create') { await MM.collab.create(); draw(m); UI.copy(MM.collab.link()); }
+    if (/^(big|code-)/.test(k)) MM.collab.code.click(k, m, draw);
     if (k === 'copy') UI.copy(MM.collab.link());
     if (k === 'leave') { MM.collab.leave(); draw(m); }
     if (k === 'me') UI.meDlg(() => UI.collabDlg());
-    if (k === 'join') { const v = m.querySelector('[data-co="link"]').value; if (!/kmm=/.test(v)) { UI.toast('⛔ ' + t('To nie jest link do pokoju KapiMindMap.', 'This is not a KapiMindMap room link.'), 'err'); return; } UI.closeModal(); UI.joinFlow(v.slice(v.indexOf('#'))); }
+    if (k === 'join') { const v = m.querySelector('[data-co="link"]').value; if (!/kmm=/.test(v) && MM.collab.code.looksLike(v)) { UI.closeModal(); MM.collab.code.join(v); return; } if (!/kmm=/.test(v)) { UI.toast('⛔ ' + t('To nie jest kod ani link do pokoju KapiMindMap.', 'This is not a KapiMindMap room code or link.'), 'err'); return; } UI.closeModal(); UI.joinFlow(v.slice(v.indexOf('#'))); }
   });
   m.addEventListener('keydown', e => e.stopPropagation());
 };
