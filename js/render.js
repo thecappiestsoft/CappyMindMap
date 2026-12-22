@@ -1,7 +1,7 @@
 /* KapiMindMap · motywy, rozmiary tematów, układy i rysowanie SVG */
 'use strict';
 (function () {
-const { t, esc, measure, wrap, FONT, bboxOf } = MM;
+const { t, esc, measure, wrap, FONT, bboxOf, color, safeId } = MM;
 
 /* ---------- motywy ---------- */
 MM.THEMES = {
@@ -13,7 +13,7 @@ MM.THEMES = {
   biznes: { name: () => t('Biznesowy', 'Business'), bg: '#ffffff', text: '#1e293b', root: ['#1e293b', '#334155'], rootText: '#ffffff', pal: ['#1e40af', '#0f766e', '#9a3412', '#6b21a8', '#166534', '#be123c'], l1: 'soft', l2: 'line', link: '#64748b', w0: 6 },
   druk: { name: () => t('Druk (oszczędzanie tuszu)', 'Print (ink saver)'), bg: '#ffffff', text: '#000000', root: ['#ffffff', '#ffffff'], rootText: '#000000', rootStroke: '#000000', pal: ['#000000'], l1: 'rect', l2: 'line', link: '#000000', w0: 3, mono: true, hidden: true },
 };
-MM.th = sh => MM.THEMES[sh.theme] || MM.THEMES.kolor;
+MM.th = sh => (Object.prototype.hasOwnProperty.call(MM.THEMES, sh.theme) ? MM.THEMES[sh.theme] : MM.THEMES.kolor);
 MM.LAYOUTS = { map: () => t('Mapa (obie strony)', 'Map (both sides)'), right: () => t('Drzewo w prawo', 'Tree to the right'), left: () => t('Drzewo w lewo', 'Tree to the left'), down: () => t('Schemat organizacyjny', 'Org chart'), radial: () => t('Promieniście', 'Radial') };
 MM.SHAPES = { auto: () => t('auto', 'auto'), fill: () => t('wypełniony', 'filled'), soft: () => t('jasny', 'light'), rect: () => t('ramka', 'outline'), pill: () => t('owal', 'pill'), line: () => t('podkreślenie', 'underline'), none: () => t('sam tekst', 'text only') };
 MM.ICONS = ['1️⃣', '2️⃣', '3️⃣', '✅', '❌', '❓', '❗', '⭐', '💡', '❤️', '🔥', '📌', '📅', '⏰', '👍', '👎', '🚩', '🎯', '📚', '💰', '👤', '🏠', '🔒', '🎉'];
@@ -43,11 +43,11 @@ function sizeNode(n, depth, th) {
 /* ---------- układ ---------- */
 /** wynik: { list: [L], by: Map(id→L), bounds, sheet, th } ; L = { n, d, x, y, w, h, side, col, p (L rodzica), ... } */
 MM.layout = (sh, o = {}) => {
-  const th = o.th || MM.th(sh); const g = sh.gap || 1; const by = new Map(); const list = [];
+  const th = o.th || MM.th(sh); const g = +sh.gap || 1; const by = new Map(); const list = [];
   const mk = (n, d, p, col) => { const s = sizeNode(n, d, th); const L = Object.assign({ n, d, p, col, x: 0, y: 0, kids: [] }, s); by.set(n.id, L); list.push(L); if (p) p.kids.push(L); return L; };
   const rootL = mk(sh.root, 0, null, th.root[0]);
   const pal = th.pal;
-  const build = (L) => { if (L.n.fold) return; L.n.ch.forEach((c, i) => { const col = c.color || (L.d === 0 ? (sh.rainbow === false ? pal[0] : pal[i % pal.length]) : L.col); build(mk(c, L.d + 1, L, col)); }); };
+  const build = (L) => { if (L.n.fold) return; L.n.ch.forEach((c, i) => { const col = color(c.color) || (L.d === 0 ? (sh.rainbow === false ? pal[0] : pal[i % pal.length]) : L.col); build(mk(c, L.d + 1, L, col)); }); };
   build(rootL);
   const gx = d => (d === 0 ? 64 : 38) * g, gy = d => (d <= 1 ? 16 : 7) * g;
   // drzewo poziome: sub = wysokość poddrzewa
@@ -146,11 +146,11 @@ function pie(cx, cy, r, v, col, bg) {
   return s;
 }
 function drawTopic(L, ctx) {
-  const { th, o } = ctx; const n = L.n; const font = th.font || FONT; const col = L.col; const st = L.style;
+  const { th, o } = ctx; const n = L.n; const nc = color(n.color); const font = th.font || FONT; const col = L.col; const st = L.style;
   let fill = 'none', stroke = 'none', sw = 0, txt = th.text, rx = 8, under = false;
-  const id = `g${L.d}_${n.id}`;
+  const id = `g${L.d}_${safeId(n.id)}`;
   let defs = '';
-  if (st === 'root') { if (th.root[0] !== th.root[1]) { defs = `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${n.color || th.root[0]}"/><stop offset="1" stop-color="${n.color ? mix(n.color, '#000000', 0.18) : th.root[1]}"/></linearGradient>`; fill = `url(#${id})`; } else fill = n.color || th.root[0]; txt = n.color ? textOn(n.color) : th.rootText; rx = Math.min(L.h / 2, 26); if (th.rootStroke) { stroke = th.rootStroke; sw = 2.4; } }
+  if (st === 'root') { if (th.root[0] !== th.root[1]) { defs = `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${nc || th.root[0]}"/><stop offset="1" stop-color="${nc ? mix(nc, '#000000', 0.18) : th.root[1]}"/></linearGradient>`; fill = `url(#${id})`; } else fill = nc || th.root[0]; txt = nc ? textOn(nc) : th.rootText; rx = Math.min(L.h / 2, 26); if (th.rootStroke) { stroke = th.rootStroke; sw = 2.4; } }
   else if (st === 'fill') { fill = col; txt = textOn(col); rx = 9; }
   else if (st === 'soft') { fill = th.dark ? mix(col, '#0f172a', 0.7) : mix(col, '#ffffff', 0.86); stroke = col; sw = 1.6; txt = th.dark ? mix(col, '#ffffff', 0.6) : th.text; rx = 9; }
   else if (st === 'rect') { fill = th.bg; stroke = col; sw = L.d === 1 ? 2 : 1.4; rx = 7; }
@@ -158,7 +158,7 @@ function drawTopic(L, ctx) {
   else if (st === 'line') { under = true; }
   if (th.mono) { if (fill !== 'none') fill = '#ffffff'; if (stroke !== 'none') stroke = '#000000'; txt = '#000000'; if (st === 'root') { stroke = '#000000'; sw = 2.6; } }
   const dim = o.focus && !o.focus.has(n.id);
-  let s = `<g class="mm-t${o.sel && o.sel.has(n.id) ? ' sel' : ''}${o.hits && o.hits.has(n.id) ? ' hit' : ''}" data-id="${n.id}" transform="translate(${F(L.x)},${F(L.y)})"${dim ? ' opacity="0.16"' : ''}>`;
+  let s = `<g class="mm-t${o.sel && o.sel.has(n.id) ? ' sel' : ''}${o.hits && o.hits.has(n.id) ? ' hit' : ''}" data-id="${esc(n.id)}" transform="translate(${F(L.x)},${F(L.y)})"${dim ? ' opacity="0.16"' : ''}>`;
   if (defs) s += `<defs>${defs}</defs>`;
   if (fill !== 'none' || stroke !== 'none') s += `<rect width="${L.w}" height="${L.h}" rx="${F(rx)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${!th.mono && !o.flat && L.d < 2 && st !== 'rect' && st !== 'pill' ? ' filter="url(#mmSh)"' : ''}/>`;
   else s += `<rect width="${L.w}" height="${L.h}" fill="transparent"/>`;
@@ -167,11 +167,11 @@ function drawTopic(L, ctx) {
   for (const ic of n.icons || []) { s += `<text x="${F(x + L.fs * 0.6)}" y="${F(midY + L.fs * 0.36)}" font-size="${F(L.fs * 1.0)}" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${esc(ic)}</text>`; x += L.fs * 1.25; }
   if (n.icons && n.icons.length) x += 4;
   if (n.icons && n.icons.length) x += 4;
-  if (n.task != null) { const r = L.fs / 2; s += `<g class="mm-task">${pie(x + r + 1, midY, r, n.task, th.mono ? '#000000' : n.task >= 100 ? '#16a34a' : (st === 'fill' ? txt : col), th.mono ? '#ffffff' : st === 'fill' ? col : th.bg)}</g>`; x += L.fs + 6; }
+  if (n.task != null) { const r = L.fs / 2; s += `<g class="mm-task">${pie(x + r + 1, midY, r, +n.task || 0, th.mono ? '#000000' : n.task >= 100 ? '#16a34a' : (st === 'fill' ? txt : col), th.mono ? '#ffffff' : st === 'fill' ? col : th.bg)}</g>`; x += L.fs + 6; }
   const tx = x; const deco = n.task >= 100 ? ' text-decoration="line-through" opacity="0.75"' : '';
   s += `<text x="${F(tx)}" y="${F(L.py + L.fs * 0.98)}" font-size="${L.fs}" fill="${txt}"${L.bold ? ' font-weight="700"' : ''}${n.italic ? ' font-style="italic"' : ''}${deco} font-family="${esc(font)}">${L.lines.map((l, i) => `<tspan x="${F(tx)}" dy="${i ? L.lh : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
   x = L.w - L.px - (n.note ? L.fs * 1.15 : 0) - (n.link ? L.fs * 1.15 : 0) + 4;
-  if (n.note) { s += `<g class="mm-ind mm-note" data-note="${n.id}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">📝</text></g>`; x += L.fs * 1.15; }
+  if (n.note) { s += `<g class="mm-ind mm-note" data-note="${esc(n.id)}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">📝</text></g>`; x += L.fs * 1.15; }
   if (n.link) { s += `<g class="mm-ind mm-link" data-href="${esc(n.link)}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">🔗</text></g>`; }
   return s + '</g>';
 }
@@ -184,8 +184,8 @@ function foldBadge(L, ctx) {
   else if (L.side === 'D') { cx = L.d === 0 ? L.x + L.w / 2 : L.x + 10; cy = L.y + L.h + 9; }
   else { cx = L.x + L.w / 2; cy = L.y + L.h + 9; }
   const col = th.mono ? '#000' : L.col; const bg = th.bg;
-  if (n.fold) { const k = MM.count(n) - 1; const txt = String(k); const w = Math.max(18, MM.measure(txt, 10.5, true) + 10); return `<g class="mm-fold on" data-fold="${n.id}" transform="translate(${F(cx)},${F(cy)})"><rect x="${F(-w / 2)}" y="-9" width="${F(w)}" height="18" rx="9" fill="${bg}" stroke="${col}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-size="10.5" font-weight="700" fill="${th.mono ? '#000' : col}" font-family="${esc(FONT)}">${txt}</text></g>`; }
-  return `<g class="mm-fold" data-fold="${n.id}" transform="translate(${F(cx)},${F(cy)})"><circle r="7.5" fill="${bg}" stroke="${col}" stroke-width="1.5"/><path d="M-3.5 0H3.5" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;
+  if (n.fold) { const k = MM.count(n) - 1; const txt = String(k); const w = Math.max(18, MM.measure(txt, 10.5, true) + 10); return `<g class="mm-fold on" data-fold="${esc(n.id)}" transform="translate(${F(cx)},${F(cy)})"><rect x="${F(-w / 2)}" y="-9" width="${F(w)}" height="18" rx="9" fill="${bg}" stroke="${col}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-size="10.5" font-weight="700" fill="${th.mono ? '#000' : col}" font-family="${esc(FONT)}">${txt}</text></g>`; }
+  return `<g class="mm-fold" data-fold="${esc(n.id)}" transform="translate(${F(cx)},${F(cy)})"><circle r="7.5" fill="${bg}" stroke="${col}" stroke-width="1.5"/><path d="M-3.5 0H3.5" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;
 }
 
 /* ---------- połączenia między tematami ---------- */
@@ -194,7 +194,7 @@ function linkGeom(l, lay) {
   const ca = { x: A.x + A.w / 2, y: A.y + A.h / 2 }, cb = { x: B.x + B.w / 2, y: B.y + B.h / 2 };
   const dx = cb.x - ca.x, dy = cb.y - ca.y, len = Math.hypot(dx, dy) || 1;
   const ctrl = b => ({ x: (ca.x + cb.x) / 2 - dy / len * b * len, y: (ca.y + cb.y) / 2 + dx / len * b * len });
-  let bf = l.bend;
+  let bf = l.bend == null ? null : +l.bend || 0;
   if (bf == null) { // automatyczne wygięcie: strona, po której krzywa przecina mniej tematów
     const cost = b => { const m = ctrl(b); let k = 0; for (let i = 1; i < 16; i++) { const u = i / 16; const x = (1 - u) * (1 - u) * ca.x + 2 * u * (1 - u) * m.x + u * u * cb.x, y = (1 - u) * (1 - u) * ca.y + 2 * u * (1 - u) * m.y + u * u * cb.y; for (const L of lay.list) if (L !== A && L !== B && x > L.x - 6 && x < L.x + L.w + 6 && y > L.y - 6 && y < L.y + L.h + 6) { k += L.d === 0 ? 3 : 1; break; } } return k; };
     let best = 0.28, bc = Infinity; for (const b of [0.28, -0.28, 0.5, -0.5, 0.12, -0.12]) { const c = cost(b); if (c < bc) { bc = c; best = b; } } bf = best;
@@ -209,9 +209,9 @@ function linkGeom(l, lay) {
 MM.linkGeom = linkGeom;
 function drawLink(l, lay, ctx) {
   const G = linkGeom(l, lay); if (!G) return '';
-  const th = ctx.th; const col = th.mono ? '#000000' : (l.color || th.link);
+  const th = ctx.th; const col = th.mono ? '#000000' : (color(l.color) || th.link);
   const head = (p, ux, uy) => `<path d="M${F(p.x)} ${F(p.y)}L${F(p.x - ux * 11 - uy * 5)} ${F(p.y - uy * 11 + ux * 5)}L${F(p.x - ux * 11 + uy * 5)} ${F(p.y - uy * 11 - ux * 5)}Z" fill="${col}"/>`;
-  let s = `<g class="mm-l${ctx.o.selLink === l.id ? ' sel' : ''}" data-link="${l.id}"${ctx.o.focus ? ' opacity="0.2"' : ''}><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="transparent" stroke-width="12"/><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="${col}" stroke-width="1.8"${l.solid ? '' : ' stroke-dasharray="7 5"'} stroke-linecap="round"/>`;
+  let s = `<g class="mm-l${ctx.o.selLink === l.id ? ' sel' : ''}" data-link="${esc(l.id)}"${ctx.o.focus ? ' opacity="0.2"' : ''}><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="transparent" stroke-width="12"/><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="${col}" stroke-width="1.8"${l.solid ? '' : ' stroke-dasharray="7 5"'} stroke-linecap="round"/>`;
   if (l.arrow !== 'none') s += head(G.p1, G.ux, G.uy);
   if (l.arrow === 'both') s += head(G.p0, G.sx, G.sy);
   if (l.text) { const w = MM.measure(l.text, 12, false, true) + 12; s += `<rect x="${F(G.mid.x - w / 2)}" y="${F(G.mid.y - 10)}" width="${F(w)}" height="20" rx="10" fill="${th.bg}" stroke="${col}" stroke-width="1" stroke-opacity="0.5"/><text x="${F(G.mid.x)}" y="${F(G.mid.y + 4)}" text-anchor="middle" font-size="12" font-style="italic" fill="${th.mono ? '#000' : th.text}" font-family="${esc(th.font || FONT)}">${esc(l.text)}</text>`; }

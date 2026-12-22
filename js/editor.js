@@ -132,7 +132,7 @@ ED.copy = (cut) => {
 };
 ED.pasteNodes = (nodes) => {
   const p = ED.sel1() || MM.sheet().root; if (!nodes || !nodes.length) return;
-  const added = nodes.map(n => MM.reId(MM.deep(n)));
+  const added = nodes.map(n => MM.reId(MM.clean.topic(n)));
   MM.change(() => { added.forEach(n => { delete n.side; p.ch.push(n); }); p.fold = false; });
   ED.sel.clear(); added.forEach(n => ED.sel.add(n.id)); ED.focus = added[0].id; MM.render(); ED.center(added[0].id);
 };
@@ -197,7 +197,7 @@ function onMove(ev) {
     const dist = Math.hypot(ev.clientX - D.sx, ev.clientY - D.sy);
     if (!D.started && dist > 6 && D.id !== MM.sheet().root.id) {
       D.started = true; const ids = new Set(); const n = MM.get(D.id); MM.walk(n, x => { ids.add(x.id); }); D.ids = ids;
-      const L = LAY.by.get(D.id); const cl = $(`#world .mm-t[data-id="${D.id}"]`); D.ghost = { svg: cl ? cl.innerHTML : '', dx: L.x - D.w0.x, dy: L.y - D.w0.y };
+      const L = LAY.by.get(D.id); const cl = $(`#world .mm-t[data-id="${CSS.escape(D.id)}"]`); D.ghost = { svg: cl ? cl.innerHTML : '', dx: L.x - D.w0.x, dy: L.y - D.w0.y };
       $('#stage').classList.add('dragging');
     }
     if (D.started) { const w = ED.toWorld(ev.clientX, ev.clientY); D.di = dropInfo(w, D.ids); drawDrop(D.di, { x: w.x + D.ghost.dx, y: w.y + D.ghost.dy, svg: D.ghost.svg }); }
@@ -208,7 +208,7 @@ function onUp(ev) {
   if (!d) return;
   if (d.kind === 'pan' && !d.moved) { if (ED.sel.size || ED.selLink) { ED.sel.clear(); ED.focus = null; ED.selLink = null; MM.render(); } }
   if (d.kind === 'pan') MM.app.saveView();
-  if (d.kind === 'href' && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4) { window.open(d.href, '_blank', 'noopener'); return; }
+  if (d.kind === 'href' && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4) { const u = MM.safeUrl(d.href); if (u) window.open(u, '_blank', 'noopener'); else MM.ui.toast('⛔ ' + t('Ten odnośnik nie jest adresem strony, więc się nie otworzy.', 'This link is not a web address, so it will not open.'), 'err'); return; }
   if (d.kind === 'node' && d.started && d.di) {
     const n = MM.get(d.id); const di = d.di; const sh = MM.sheet();
     MM.change(() => {
