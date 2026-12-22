@@ -425,8 +425,8 @@ const MM = window.MM = window.MM || {};
 MM.lang = 'pl';
 /** tekst w bieżącym języku */
 const t = (pl, en) => (MM.lang === 'en' && en !== undefined ? en : pl);
-const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const xesc = s => esc(s).replace(/'/g, '&apos;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const xesc = s => esc(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -435,6 +435,42 @@ let _uid = Date.now() % 100000;
 const uid = (p = 'n') => p + (++_uid).toString(36) + Math.random().toString(36).slice(2, 5);
 const deep = o => JSON.parse(JSON.stringify(o));
 const fmtN = v => String(Math.round(v * 100) / 100);
+
+/* ---------- dane z zewnątrz (plik, import, pamięć przeglądarki, link, współpraca) ----------
+   Dwa poziomy: na wejściu sprawdzamy typy, identyfikatory i kolory, a przy wstawianiu do HTML i SVG i tak zabezpieczamy każdy tekst (esc). */
+const BADKEY = /^(?:__proto__|prototype|constructor)$/;
+/** kopia zwykłych danych: bez kluczy zmieniających obiekt i bez zbyt głębokich zagnieżdżeń */
+const plain = (v, d = 0) => {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v; if (typeof v === 'number') return isFinite(v) ? v : null; if (typeof v !== 'object' || d > 40) return undefined;
+  if (Array.isArray(v)) return v.map(x => { const y = plain(x, d + 1); return y === undefined ? null : y; });
+  const o = {}; for (const k of Object.keys(v)) if (!BADKEY.test(k)) { const y = plain(v[k], d + 1); if (y !== undefined) o[k] = y; } return o;
+};
+const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v);
+const text = (v, def = '') => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : def);
+const oneOf = (v, list, def) => (list.includes(v) ? v : def);
+/** bezpieczny identyfikator: poprawny zostaje, z każdego innego powstaje zawsze ten sam skrót (u wszystkich współpracujących jednakowy) */
+const safeId = v => {
+  const s = text(v); if (!s) return ''; if (/^\w[\w.:-]{0,79}$/.test(s) && !BADKEY.test(s)) return s;
+  const h = seed => { let a = 0xdeadbeef ^ seed, b = 0x41c6ce57 ^ seed; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+  return 'x' + h(0) + h(7);
+};
+/** kolor, który można wstawić do stylu lub SVG; inaczej wartość domyślna */
+const color = (v, def = '') => (typeof v === 'string' && /^(?:#[0-9a-f]{3,8}|[a-z]{3,30}|(?:rgb|hsl)a?\([\d\s.,%/-]{1,60}\))$/i.test(v) ? v : def);
+/** powtórzony identyfikator dostaje dopisek, żeby nic nie zginęło */
+const uniqueIds = L => { const used = new Set(); for (const x of L) { let id = x.id, k = 2; while (used.has(id)) id = safeId(x.id.slice(0, 70) + '-' + k++); x.id = id; used.add(id); } return L; };
+/** tożsamość i adresy przekaźników z pamięci przeglądarki */
+const cleanPrefs = p => {
+  p = plain(p); if (!isObj(p)) return {}; if ('lang' in p && !/^(pl|en)$/.test(p.lang)) delete p.lang;
+  if ('me' in p) { if (!isObj(p.me)) delete p.me; else { const m = p.me; if (!/^[\w-]{1,64}$/.test(text(m.id))) delete m.id; m.name = text(m.name).slice(0, 40); if (!color(m.color)) delete m.color; } }
+  if ('brokers' in p) p.brokers = Array.isArray(p.brokers) ? p.brokers.filter(u => typeof u === 'string' && /^wss?:\/\/[^\s"'<>]+$/i.test(u)) : [];
+  for (const k of ['expOpts', 'printOpts']) if (k in p) { const o = p[k], r = {}; if (isObj(o)) { const E = { view: ['gantt', 'kanban', 'both'], scale: [1, 2, 3, 4], paper: ['a4', 'a3', 'letter', 'fit'], orient: ['auto', 'portrait', 'landscape'] }; for (const f of Object.keys(o)) { if (Object.prototype.hasOwnProperty.call(E, f) ? E[f].includes(o[f]) : f === 'quality' ? o[f] >= 0.1 && o[f] <= 1 && typeof o[f] === 'number' : typeof o[f] === 'boolean') r[f] = o[f]; } } p[k] = r; }
+  return p;
+};
+/** wiadomość o zmianach we wspólnej pracy: [klucz, wartość JSON albo null, [zegar, urządzenie]]; niepoprawne pomijamy */
+const cleanVersion = v => (Array.isArray(v) && typeof v[0] === 'number' && v[0] >= 0 && v[0] <= Number.MAX_SAFE_INTEGER && typeof v[1] === 'string' && v[1].length <= 64 ? [v[0], v[1]] : null);
+const goodId = v => typeof v === 'string' && v.length > 0 && v.length <= 64;
+/** adres, który można otworzyć lub wstawić do href: strony, poczta, telefon, pliki i adresy względne; nigdy kod */
+const safeUrl = u => { const s = text(u).replace(/[\u0000-\u001f\u007f]/g, '').trim(); const m = /^([^/?#]*?):/.exec(s); return !m || /^(?:https?|mailto|tel|ftp|file|xmind)$/i.test(m[1]) ? s : ''; };
 
 /* ---------- pomiar i łamanie tekstu ---------- */
 const FONT = '"Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif';
@@ -560,14 +596,14 @@ function readFileAs(file, how = 'text') {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; if (how === 'text') r.readAsText(file); else if (how === 'url') r.readAsDataURL(file); else r.readAsArrayBuffer(file); });
 }
 
-Object.assign(MM, { t, esc, xesc, $, $$, clamp, round, uid, deep, fmtN, measure, wrap, FONT, MONO, dist, center, rectHit, rectsOverlap, bboxOf, polyLen, polyAt, segDist, crc32, makeZip, readZip, inflateRaw, deflateRaw, zlibDeflate, b64, unb64, u8, download, safeName, readFileAs });
+Object.assign(MM, { t, esc, xesc, plain, isObj, text, oneOf, safeId, color, uniqueIds, cleanPrefs, cleanVersion, goodId, safeUrl, $, $$, clamp, round, uid, deep, fmtN, measure, wrap, FONT, MONO, dist, center, rectHit, rectsOverlap, bboxOf, polyLen, polyAt, segDist, crc32, makeZip, readZip, inflateRaw, deflateRaw, zlibDeflate, b64, unb64, u8, download, safeName, readFileAs });
 
 </script>
 <script>
 /* KapiMindMap · model: projekt, arkusze, tematy (drzewo), połączenia, historia zmian, konspekt, szablony */
 'use strict';
 (function () {
-const { t, uid, deep } = MM;
+const { t, uid, deep, plain, isObj, text, oneOf, safeId, color, uniqueIds } = MM;
 MM.FORMAT = 'KapiMindMap'; MM.VERSION = 1; MM.EXT = '.KapiMindMap';
 
 /** temat: { id, text, ch: [], fold, color, icons: [], note, link, task, side, shape, bold, italic } */
@@ -587,20 +623,45 @@ MM.pathTo = (id, sh = MM.sheet()) => { const idx = MM.index(sh); const out = [];
 MM.reId = n => { MM.walk(n, x => { x.id = uid('t'); }); return n; };
 
 /* ---------- normalizacja wczytanych danych ---------- */
-function normTopic(n) {
-  if (!n || typeof n !== 'object') n = { text: String(n || '') };
-  n.id = String(n.id || uid('t')); n.text = String(n.text == null ? '' : n.text); n.ch = Array.isArray(n.ch) ? n.ch.map(normTopic) : [];
-  if (!Array.isArray(n.icons)) n.icons = n.icons ? [String(n.icons)] : [];
-  if (n.task != null && !(n.task >= 0 && n.task <= 100)) n.task = null;
-  return n;
-}
+// Każde wejście (plik, import, wklejenie, pamięć przeglądarki, zmiany od współpracujących osób) przechodzi przez te same funkcje.
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const num = (v, a, b) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : null);
+const flags = (x, ...keys) => { for (const k of keys) if (x[k] != null) x[k] = !!x[k]; };
+const pick = (x, k, f) => { if (x[k] == null) return; const v = f(x[k]); if (v == null || v === '') delete x[k]; else x[k] = v; };
+const CL = MM.clean = {
+  /** treść tematu, bez podtematów */
+  n: v => {
+    const { ch, ...rest } = isObj(v) ? v : { text: text(v) }; void ch; const x = plain(rest);
+    x.id = safeId(x.id) || uid('t'); x.text = text(x.text); flags(x, 'fold', 'bold', 'italic');
+    x.icons = (Array.isArray(x.icons) ? x.icons : x.icons ? [x.icons] : []).map(i => text(i)).filter(Boolean);
+    if (x.task != null) x.task = x.task !== '' && +x.task >= 0 && +x.task <= 100 ? +x.task : null;
+    pick(x, 'color', c => color(c)); pick(x, 'side', s => oneOf(s, ['L', 'R'], '')); pick(x, 'shape', s => (own(MM.SHAPES, s) ? s : ''));
+    for (const k of ['note', 'link']) if (x[k] != null) x[k] = text(x[k]);
+    pick(x, 'by', b => (isObj(b) ? { n: text(b.n), c: color(b.c), at: text(b.at) } : null));
+    return x;
+  },
+  /** temat z całą gałęzią */
+  topic: v => { const x = CL.n(v); x.ch = isObj(v) && Array.isArray(v.ch) ? v.ch.map(CL.topic) : []; return x; },
+  /** połączenie między tematami */
+  l: v => { const x = plain(v); if (!isObj(x) || !(x.a = safeId(x.a)) || !(x.b = safeId(x.b))) return null; x.id = safeId(x.id) || uid('l'); x.text = text(x.text); pick(x, 'color', c => color(c)); pick(x, 'arrow', a => oneOf(a, ['none', 'end', 'both'], '')); flags(x, 'solid'); if ('bend' in x) x.bend = num(x.bend, -5, 5); return x; },
+  /** ustawienia arkusza, bez tematów i połączeń */
+  s: v => {
+    const { root, links, view, ...rest } = v; void root; void links; void view; const x = plain(rest); x.id = safeId(x.id) || uid('s'); x.name = text(x.name) || t('Arkusz 1', 'Sheet 1');
+    x.layout = own(MM.LAYOUTS, x.layout) ? x.layout : 'map'; x.theme = own(MM.THEMES, x.theme) ? x.theme : 'kolor'; x.line = oneOf(x.line, ['curve', 'elbow', 'straight'], 'curve'); x.gap = num(x.gap, 0.2, 5) || 1; x.rainbow = x.rainbow !== false; return x;
+  },
+  sheet: v => {
+    const x = CL.s(v), w = isObj(v.view) ? v.view : {}; x.root = CL.topic(v.root);
+    const all = []; MM.walk(x.root, n => { all.push(n); }); uniqueIds(all); const ids = new Set(all.map(n => n.id));
+    x.links = uniqueIds((Array.isArray(v.links) ? v.links : []).map(CL.l).filter(l => l && l.a !== l.b && ids.has(l.a) && ids.has(l.b))); // bez połączeń do nieistniejących tematów
+    x.view = [w.x, w.y, w.z].every(n => typeof n === 'number' && isFinite(n)) && w.z > 0 ? { x: w.x, y: w.y, z: w.z } : null; return x;
+  },
+};
+/** zwraca sprawdzoną kopię projektu */
 MM.normalize = P => {
-  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.length) throw new Error(t('To nie jest plik KapiMindMap.', 'This is not a KapiMindMap file.'));
-  P.sheets = P.sheets.map(s => { const d = MM.newSheet(s.name, normTopic(s.root)); const o = Object.assign(d, s, { root: d.root }); o.id = String(o.id || uid('s')); o.links = (o.links || []).filter(l => l && l.a && l.b).map(l => Object.assign({ id: uid('l'), text: '' }, l)); return o; });
-  P.cur = Math.max(0, Math.min(P.sheets.length - 1, P.cur | 0)); P.title = String(P.title || P.sheets[0].root.text || 'KapiMindMap');
-  // usunięcie połączeń do nieistniejących tematów
-  for (const s of P.sheets) { const idx = MM.index(s); s.links = s.links.filter(l => idx.has(l.a) && idx.has(l.b) && l.a !== l.b); }
-  return P;
+  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.some(isObj)) throw new Error(t('To nie jest plik KapiMindMap.', 'This is not a KapiMindMap file.'));
+  const { sheets, ...rest } = P; const o = plain(rest); o.version = +o.version || MM.VERSION; o.sheets = uniqueIds(sheets.filter(isObj).map(CL.sheet));
+  o.cur = Math.max(0, Math.min(o.sheets.length - 1, o.cur | 0)); o.title = text(o.title) || o.sheets[0].root.text || 'KapiMindMap';
+  if ('room' in o && !/^[\w-]{1,64}$/.test(text(o.room))) delete o.room; return o;
 };
 
 /* ---------- historia (cofnij / ponów) ---------- */
@@ -608,7 +669,7 @@ MM.hist = { undo: [], redo: [] };
 const snap = () => JSON.stringify({ sheets: MM.P.sheets.map(s => Object.assign({}, s, { view: null })), cur: MM.P.cur, title: MM.P.title });
 MM.pushHist = () => { MM.hist.undo.push(snap()); if (MM.hist.undo.length > 150) MM.hist.undo.shift(); MM.hist.redo = []; };
 MM.clearHist = () => { MM.hist.undo = []; MM.hist.redo = []; };
-function restore(s) { const o = JSON.parse(s); const views = new Map(MM.P.sheets.map(x => [x.id, x.view])); MM.P.sheets = o.sheets.map(x => Object.assign(x, { view: views.get(x.id) || null })); MM.P.cur = Math.min(o.cur, MM.P.sheets.length - 1); MM.P.title = o.title; }
+function restore(s) { const o = MM.normalize(Object.assign(JSON.parse(s), { format: MM.FORMAT })); const views = new Map(MM.P.sheets.map(x => [x.id, x.view])); MM.P.sheets = o.sheets.map(x => Object.assign(x, { view: views.get(x.id) || null })); MM.P.cur = Math.min(o.cur, MM.P.sheets.length - 1); MM.P.title = o.title; }
 MM.undo = () => { if (!MM.hist.undo.length) return false; MM.hist.redo.push(snap()); restore(MM.hist.undo.pop()); return true; };
 MM.redo = () => { if (!MM.hist.redo.length) return false; MM.hist.undo.push(snap()); restore(MM.hist.redo.pop()); return true; };
 /** zmiana z zapisem w historii; opts.merge – łącz kolejne zmiany o tym samym kluczu (np. pisanie w polu) */
@@ -738,7 +799,7 @@ MM.template = id => MM.TEMPLATES.find(x => x.id === id);
 /* KapiMindMap · motywy, rozmiary tematów, układy i rysowanie SVG */
 'use strict';
 (function () {
-const { t, esc, measure, wrap, FONT, bboxOf } = MM;
+const { t, esc, measure, wrap, FONT, bboxOf, color, safeId } = MM;
 
 /* ---------- motywy ---------- */
 MM.THEMES = {
@@ -750,7 +811,7 @@ MM.THEMES = {
   biznes: { name: () => t('Biznesowy', 'Business'), bg: '#ffffff', text: '#1e293b', root: ['#1e293b', '#334155'], rootText: '#ffffff', pal: ['#1e40af', '#0f766e', '#9a3412', '#6b21a8', '#166534', '#be123c'], l1: 'soft', l2: 'line', link: '#64748b', w0: 6 },
   druk: { name: () => t('Druk (oszczędzanie tuszu)', 'Print (ink saver)'), bg: '#ffffff', text: '#000000', root: ['#ffffff', '#ffffff'], rootText: '#000000', rootStroke: '#000000', pal: ['#000000'], l1: 'rect', l2: 'line', link: '#000000', w0: 3, mono: true, hidden: true },
 };
-MM.th = sh => MM.THEMES[sh.theme] || MM.THEMES.kolor;
+MM.th = sh => (Object.prototype.hasOwnProperty.call(MM.THEMES, sh.theme) ? MM.THEMES[sh.theme] : MM.THEMES.kolor);
 MM.LAYOUTS = { map: () => t('Mapa (obie strony)', 'Map (both sides)'), right: () => t('Drzewo w prawo', 'Tree to the right'), left: () => t('Drzewo w lewo', 'Tree to the left'), down: () => t('Schemat organizacyjny', 'Org chart'), radial: () => t('Promieniście', 'Radial') };
 MM.SHAPES = { auto: () => t('auto', 'auto'), fill: () => t('wypełniony', 'filled'), soft: () => t('jasny', 'light'), rect: () => t('ramka', 'outline'), pill: () => t('owal', 'pill'), line: () => t('podkreślenie', 'underline'), none: () => t('sam tekst', 'text only') };
 MM.ICONS = ['1️⃣', '2️⃣', '3️⃣', '✅', '❌', '❓', '❗', '⭐', '💡', '❤️', '🔥', '📌', '📅', '⏰', '👍', '👎', '🚩', '🎯', '📚', '💰', '👤', '🏠', '🔒', '🎉'];
@@ -780,11 +841,11 @@ function sizeNode(n, depth, th) {
 /* ---------- układ ---------- */
 /** wynik: { list: [L], by: Map(id→L), bounds, sheet, th } ; L = { n, d, x, y, w, h, side, col, p (L rodzica), ... } */
 MM.layout = (sh, o = {}) => {
-  const th = o.th || MM.th(sh); const g = sh.gap || 1; const by = new Map(); const list = [];
+  const th = o.th || MM.th(sh); const g = +sh.gap || 1; const by = new Map(); const list = [];
   const mk = (n, d, p, col) => { const s = sizeNode(n, d, th); const L = Object.assign({ n, d, p, col, x: 0, y: 0, kids: [] }, s); by.set(n.id, L); list.push(L); if (p) p.kids.push(L); return L; };
   const rootL = mk(sh.root, 0, null, th.root[0]);
   const pal = th.pal;
-  const build = (L) => { if (L.n.fold) return; L.n.ch.forEach((c, i) => { const col = c.color || (L.d === 0 ? (sh.rainbow === false ? pal[0] : pal[i % pal.length]) : L.col); build(mk(c, L.d + 1, L, col)); }); };
+  const build = (L) => { if (L.n.fold) return; L.n.ch.forEach((c, i) => { const col = color(c.color) || (L.d === 0 ? (sh.rainbow === false ? pal[0] : pal[i % pal.length]) : L.col); build(mk(c, L.d + 1, L, col)); }); };
   build(rootL);
   const gx = d => (d === 0 ? 64 : 38) * g, gy = d => (d <= 1 ? 16 : 7) * g;
   // drzewo poziome: sub = wysokość poddrzewa
@@ -883,11 +944,11 @@ function pie(cx, cy, r, v, col, bg) {
   return s;
 }
 function drawTopic(L, ctx) {
-  const { th, o } = ctx; const n = L.n; const font = th.font || FONT; const col = L.col; const st = L.style;
+  const { th, o } = ctx; const n = L.n; const nc = color(n.color); const font = th.font || FONT; const col = L.col; const st = L.style;
   let fill = 'none', stroke = 'none', sw = 0, txt = th.text, rx = 8, under = false;
-  const id = `g${L.d}_${n.id}`;
+  const id = `g${L.d}_${safeId(n.id)}`;
   let defs = '';
-  if (st === 'root') { if (th.root[0] !== th.root[1]) { defs = `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${n.color || th.root[0]}"/><stop offset="1" stop-color="${n.color ? mix(n.color, '#000000', 0.18) : th.root[1]}"/></linearGradient>`; fill = `url(#${id})`; } else fill = n.color || th.root[0]; txt = n.color ? textOn(n.color) : th.rootText; rx = Math.min(L.h / 2, 26); if (th.rootStroke) { stroke = th.rootStroke; sw = 2.4; } }
+  if (st === 'root') { if (th.root[0] !== th.root[1]) { defs = `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${nc || th.root[0]}"/><stop offset="1" stop-color="${nc ? mix(nc, '#000000', 0.18) : th.root[1]}"/></linearGradient>`; fill = `url(#${id})`; } else fill = nc || th.root[0]; txt = nc ? textOn(nc) : th.rootText; rx = Math.min(L.h / 2, 26); if (th.rootStroke) { stroke = th.rootStroke; sw = 2.4; } }
   else if (st === 'fill') { fill = col; txt = textOn(col); rx = 9; }
   else if (st === 'soft') { fill = th.dark ? mix(col, '#0f172a', 0.7) : mix(col, '#ffffff', 0.86); stroke = col; sw = 1.6; txt = th.dark ? mix(col, '#ffffff', 0.6) : th.text; rx = 9; }
   else if (st === 'rect') { fill = th.bg; stroke = col; sw = L.d === 1 ? 2 : 1.4; rx = 7; }
@@ -895,7 +956,7 @@ function drawTopic(L, ctx) {
   else if (st === 'line') { under = true; }
   if (th.mono) { if (fill !== 'none') fill = '#ffffff'; if (stroke !== 'none') stroke = '#000000'; txt = '#000000'; if (st === 'root') { stroke = '#000000'; sw = 2.6; } }
   const dim = o.focus && !o.focus.has(n.id);
-  let s = `<g class="mm-t${o.sel && o.sel.has(n.id) ? ' sel' : ''}${o.hits && o.hits.has(n.id) ? ' hit' : ''}" data-id="${n.id}" transform="translate(${F(L.x)},${F(L.y)})"${dim ? ' opacity="0.16"' : ''}>`;
+  let s = `<g class="mm-t${o.sel && o.sel.has(n.id) ? ' sel' : ''}${o.hits && o.hits.has(n.id) ? ' hit' : ''}" data-id="${esc(n.id)}" transform="translate(${F(L.x)},${F(L.y)})"${dim ? ' opacity="0.16"' : ''}>`;
   if (defs) s += `<defs>${defs}</defs>`;
   if (fill !== 'none' || stroke !== 'none') s += `<rect width="${L.w}" height="${L.h}" rx="${F(rx)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${!th.mono && !o.flat && L.d < 2 && st !== 'rect' && st !== 'pill' ? ' filter="url(#mmSh)"' : ''}/>`;
   else s += `<rect width="${L.w}" height="${L.h}" fill="transparent"/>`;
@@ -904,11 +965,11 @@ function drawTopic(L, ctx) {
   for (const ic of n.icons || []) { s += `<text x="${F(x + L.fs * 0.6)}" y="${F(midY + L.fs * 0.36)}" font-size="${F(L.fs * 1.0)}" text-anchor="middle" font-family="'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif">${esc(ic)}</text>`; x += L.fs * 1.25; }
   if (n.icons && n.icons.length) x += 4;
   if (n.icons && n.icons.length) x += 4;
-  if (n.task != null) { const r = L.fs / 2; s += `<g class="mm-task">${pie(x + r + 1, midY, r, n.task, th.mono ? '#000000' : n.task >= 100 ? '#16a34a' : (st === 'fill' ? txt : col), th.mono ? '#ffffff' : st === 'fill' ? col : th.bg)}</g>`; x += L.fs + 6; }
+  if (n.task != null) { const r = L.fs / 2; s += `<g class="mm-task">${pie(x + r + 1, midY, r, +n.task || 0, th.mono ? '#000000' : n.task >= 100 ? '#16a34a' : (st === 'fill' ? txt : col), th.mono ? '#ffffff' : st === 'fill' ? col : th.bg)}</g>`; x += L.fs + 6; }
   const tx = x; const deco = n.task >= 100 ? ' text-decoration="line-through" opacity="0.75"' : '';
   s += `<text x="${F(tx)}" y="${F(L.py + L.fs * 0.98)}" font-size="${L.fs}" fill="${txt}"${L.bold ? ' font-weight="700"' : ''}${n.italic ? ' font-style="italic"' : ''}${deco} font-family="${esc(font)}">${L.lines.map((l, i) => `<tspan x="${F(tx)}" dy="${i ? L.lh : 0}">${esc(l) || ' '}</tspan>`).join('')}</text>`;
   x = L.w - L.px - (n.note ? L.fs * 1.15 : 0) - (n.link ? L.fs * 1.15 : 0) + 4;
-  if (n.note) { s += `<g class="mm-ind mm-note" data-note="${n.id}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">📝</text></g>`; x += L.fs * 1.15; }
+  if (n.note) { s += `<g class="mm-ind mm-note" data-note="${esc(n.id)}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">📝</text></g>`; x += L.fs * 1.15; }
   if (n.link) { s += `<g class="mm-ind mm-link" data-href="${esc(n.link)}"><text x="${F(x + L.fs * 0.5)}" y="${F(midY + L.fs * 0.35)}" font-size="${F(L.fs * 0.85)}" text-anchor="middle">🔗</text></g>`; }
   return s + '</g>';
 }
@@ -921,8 +982,8 @@ function foldBadge(L, ctx) {
   else if (L.side === 'D') { cx = L.d === 0 ? L.x + L.w / 2 : L.x + 10; cy = L.y + L.h + 9; }
   else { cx = L.x + L.w / 2; cy = L.y + L.h + 9; }
   const col = th.mono ? '#000' : L.col; const bg = th.bg;
-  if (n.fold) { const k = MM.count(n) - 1; const txt = String(k); const w = Math.max(18, MM.measure(txt, 10.5, true) + 10); return `<g class="mm-fold on" data-fold="${n.id}" transform="translate(${F(cx)},${F(cy)})"><rect x="${F(-w / 2)}" y="-9" width="${F(w)}" height="18" rx="9" fill="${bg}" stroke="${col}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-size="10.5" font-weight="700" fill="${th.mono ? '#000' : col}" font-family="${esc(FONT)}">${txt}</text></g>`; }
-  return `<g class="mm-fold" data-fold="${n.id}" transform="translate(${F(cx)},${F(cy)})"><circle r="7.5" fill="${bg}" stroke="${col}" stroke-width="1.5"/><path d="M-3.5 0H3.5" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;
+  if (n.fold) { const k = MM.count(n) - 1; const txt = String(k); const w = Math.max(18, MM.measure(txt, 10.5, true) + 10); return `<g class="mm-fold on" data-fold="${esc(n.id)}" transform="translate(${F(cx)},${F(cy)})"><rect x="${F(-w / 2)}" y="-9" width="${F(w)}" height="18" rx="9" fill="${bg}" stroke="${col}" stroke-width="1.6"/><text y="4" text-anchor="middle" font-size="10.5" font-weight="700" fill="${th.mono ? '#000' : col}" font-family="${esc(FONT)}">${txt}</text></g>`; }
+  return `<g class="mm-fold" data-fold="${esc(n.id)}" transform="translate(${F(cx)},${F(cy)})"><circle r="7.5" fill="${bg}" stroke="${col}" stroke-width="1.5"/><path d="M-3.5 0H3.5" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/></g>`;
 }
 
 /* ---------- połączenia między tematami ---------- */
@@ -931,7 +992,7 @@ function linkGeom(l, lay) {
   const ca = { x: A.x + A.w / 2, y: A.y + A.h / 2 }, cb = { x: B.x + B.w / 2, y: B.y + B.h / 2 };
   const dx = cb.x - ca.x, dy = cb.y - ca.y, len = Math.hypot(dx, dy) || 1;
   const ctrl = b => ({ x: (ca.x + cb.x) / 2 - dy / len * b * len, y: (ca.y + cb.y) / 2 + dx / len * b * len });
-  let bf = l.bend;
+  let bf = l.bend == null ? null : +l.bend || 0;
   if (bf == null) { // automatyczne wygięcie: strona, po której krzywa przecina mniej tematów
     const cost = b => { const m = ctrl(b); let k = 0; for (let i = 1; i < 16; i++) { const u = i / 16; const x = (1 - u) * (1 - u) * ca.x + 2 * u * (1 - u) * m.x + u * u * cb.x, y = (1 - u) * (1 - u) * ca.y + 2 * u * (1 - u) * m.y + u * u * cb.y; for (const L of lay.list) if (L !== A && L !== B && x > L.x - 6 && x < L.x + L.w + 6 && y > L.y - 6 && y < L.y + L.h + 6) { k += L.d === 0 ? 3 : 1; break; } } return k; };
     let best = 0.28, bc = Infinity; for (const b of [0.28, -0.28, 0.5, -0.5, 0.12, -0.12]) { const c = cost(b); if (c < bc) { bc = c; best = b; } } bf = best;
@@ -946,9 +1007,9 @@ function linkGeom(l, lay) {
 MM.linkGeom = linkGeom;
 function drawLink(l, lay, ctx) {
   const G = linkGeom(l, lay); if (!G) return '';
-  const th = ctx.th; const col = th.mono ? '#000000' : (l.color || th.link);
+  const th = ctx.th; const col = th.mono ? '#000000' : (color(l.color) || th.link);
   const head = (p, ux, uy) => `<path d="M${F(p.x)} ${F(p.y)}L${F(p.x - ux * 11 - uy * 5)} ${F(p.y - uy * 11 + ux * 5)}L${F(p.x - ux * 11 + uy * 5)} ${F(p.y - uy * 11 - ux * 5)}Z" fill="${col}"/>`;
-  let s = `<g class="mm-l${ctx.o.selLink === l.id ? ' sel' : ''}" data-link="${l.id}"${ctx.o.focus ? ' opacity="0.2"' : ''}><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="transparent" stroke-width="12"/><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="${col}" stroke-width="1.8"${l.solid ? '' : ' stroke-dasharray="7 5"'} stroke-linecap="round"/>`;
+  let s = `<g class="mm-l${ctx.o.selLink === l.id ? ' sel' : ''}" data-link="${esc(l.id)}"${ctx.o.focus ? ' opacity="0.2"' : ''}><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="transparent" stroke-width="12"/><path d="M${F(G.p0.x)} ${F(G.p0.y)}Q${F(G.m.x)} ${F(G.m.y)} ${F(G.p1.x)} ${F(G.p1.y)}" fill="none" stroke="${col}" stroke-width="1.8"${l.solid ? '' : ' stroke-dasharray="7 5"'} stroke-linecap="round"/>`;
   if (l.arrow !== 'none') s += head(G.p1, G.ux, G.uy);
   if (l.arrow === 'both') s += head(G.p0, G.sx, G.sy);
   if (l.text) { const w = MM.measure(l.text, 12, false, true) + 12; s += `<rect x="${F(G.mid.x - w / 2)}" y="${F(G.mid.y - 10)}" width="${F(w)}" height="20" rx="10" fill="${th.bg}" stroke="${col}" stroke-width="1" stroke-opacity="0.5"/><text x="${F(G.mid.x)}" y="${F(G.mid.y + 4)}" text-anchor="middle" font-size="12" font-style="italic" fill="${th.mono ? '#000' : th.text}" font-family="${esc(th.font || FONT)}">${esc(l.text)}</text>`; }
@@ -1263,7 +1324,7 @@ ED.copy = (cut) => {
 };
 ED.pasteNodes = (nodes) => {
   const p = ED.sel1() || MM.sheet().root; if (!nodes || !nodes.length) return;
-  const added = nodes.map(n => MM.reId(MM.deep(n)));
+  const added = nodes.map(n => MM.reId(MM.clean.topic(n)));
   MM.change(() => { added.forEach(n => { delete n.side; p.ch.push(n); }); p.fold = false; });
   ED.sel.clear(); added.forEach(n => ED.sel.add(n.id)); ED.focus = added[0].id; MM.render(); ED.center(added[0].id);
 };
@@ -1328,7 +1389,7 @@ function onMove(ev) {
     const dist = Math.hypot(ev.clientX - D.sx, ev.clientY - D.sy);
     if (!D.started && dist > 6 && D.id !== MM.sheet().root.id) {
       D.started = true; const ids = new Set(); const n = MM.get(D.id); MM.walk(n, x => { ids.add(x.id); }); D.ids = ids;
-      const L = LAY.by.get(D.id); const cl = $(`#world .mm-t[data-id="${D.id}"]`); D.ghost = { svg: cl ? cl.innerHTML : '', dx: L.x - D.w0.x, dy: L.y - D.w0.y };
+      const L = LAY.by.get(D.id); const cl = $(`#world .mm-t[data-id="${CSS.escape(D.id)}"]`); D.ghost = { svg: cl ? cl.innerHTML : '', dx: L.x - D.w0.x, dy: L.y - D.w0.y };
       $('#stage').classList.add('dragging');
     }
     if (D.started) { const w = ED.toWorld(ev.clientX, ev.clientY); D.di = dropInfo(w, D.ids); drawDrop(D.di, { x: w.x + D.ghost.dx, y: w.y + D.ghost.dy, svg: D.ghost.svg }); }
@@ -1339,7 +1400,7 @@ function onUp(ev) {
   if (!d) return;
   if (d.kind === 'pan' && !d.moved) { if (ED.sel.size || ED.selLink) { ED.sel.clear(); ED.focus = null; ED.selLink = null; MM.render(); } }
   if (d.kind === 'pan') MM.app.saveView();
-  if (d.kind === 'href' && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4) { window.open(d.href, '_blank', 'noopener'); return; }
+  if (d.kind === 'href' && Math.hypot(ev.clientX - d.sx, ev.clientY - d.sy) < 4) { const u = MM.safeUrl(d.href); if (u) window.open(u, '_blank', 'noopener'); else MM.ui.toast('⛔ ' + t('Ten odnośnik nie jest adresem strony, więc się nie otworzy.', 'This link is not a web address, so it will not open.'), 'err'); return; }
   if (d.kind === 'node' && d.started && d.di) {
     const n = MM.get(d.id); const di = d.di; const sh = MM.sheet();
     MM.change(() => {
@@ -1430,7 +1491,7 @@ ED.init = () => {
 /* KapiMindMap · eksport i import: obrazy, PDF, Word, PowerPoint, HTML, Markdown, TXT, OPML, FreeMind, XMind, Mermaid, PlantUML */
 'use strict';
 (function () {
-const { t, esc, xesc, makeZip, readZip, download, safeName, readFileAs } = MM;
+const { t, esc, xesc, color, safeUrl, makeZip, readZip, download, safeName, readFileAs } = MM;
 const IO = MM.io = {};
 const O = () => MM.office;
 
@@ -1441,20 +1502,24 @@ IO.canvas = pngOf;
 const decodeXml = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
 const parseXml = s => { const d = new DOMParser().parseFromString(s, 'application/xml'); if (d.querySelector('parsererror')) throw new Error(t('Niepoprawny plik XML.', 'Invalid XML file.')); return d; };
 const kids = (el, name) => [...el.children].filter(c => c.localName === name);
+/** tekst w Markdown: bez znaczników HTML i przypadkowych odnośników; unmd odwraca to przy imporcie */
+const md = s => String(s == null ? '' : s).replace(/&(?=lt;)/g, '&amp;').replace(/</g, '&lt;').replace(/\]\(/g, ']\\(');
+const unmd = s => s.replace(/&amp;(?=lt;)|&lt;/g, m => (m === '&lt;' ? '<' : '&')).replace(/\]\\\(/g, '](');
+const mdUrl = u => u.replace(/[\s<>()]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
 const lineOf = s => String(s || '').replace(/\s*\n\s*/g, ' ');
 
 /* ============ Markdown ============ */
 IO.toMarkdown = (sheets) => sheets.map(sh => {
   const L = [];
-  const pre = n => (n.icons && n.icons.length ? n.icons.join('') + ' ' : '');
-  const txt = n => pre(n) + (n.link ? `[${lineOf(n.text)}](${n.link})` : lineOf(n.text));
+  const pre = n => (n.icons && n.icons.length ? md(n.icons.join('')) + ' ' : '');
+  const txt = n => pre(n) + (safeUrl(n.link) ? `[${md(lineOf(n.text))}](${mdUrl(safeUrl(n.link))})` : md(lineOf(n.text)));
   MM.walk(sh.root, (n, p, d) => {
     if (d === 0) L.push(`# ${txt(n)}`, '');
     else if (d === 1) L.push('', `## ${txt(n)}`, '');
     else L.push(`${'  '.repeat(d - 2)}- ${n.task != null ? (n.task >= 100 ? '[x] ' : '[ ] ') : ''}${txt(n)}`);
-    if (n.note) { const ind = d >= 2 ? '  '.repeat(d - 1) : ''; L.push(...String(n.note).split('\n').map(x => `${ind}> ${x}`)); if (d < 2) L.push(''); }
+    if (n.note) { const ind = d >= 2 ? '  '.repeat(d - 1) : ''; L.push(...String(n.note).split('\n').map(x => `${ind}> ${md(x)}`)); if (d < 2) L.push(''); }
   });
-  if (sh.links.length) { const idx = MM.index(sh); L.push('', `## ${t('Połączenia', 'Connections')}`, ''); for (const l of sh.links) L.push(`- ${lineOf(idx.get(l.a).n.text)} → ${lineOf(idx.get(l.b).n.text)}${l.text ? ` (${l.text})` : ''}`); }
+  if (sh.links.length) { const idx = MM.index(sh); L.push('', `## ${t('Połączenia', 'Connections')}`, ''); for (const l of sh.links) L.push(`- ${md(lineOf(idx.get(l.a).n.text))} → ${md(lineOf(idx.get(l.b).n.text))}${l.text ? ` (${md(lineOf(l.text))})` : ''}`); }
   return L.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }).join('\n---\n\n');
 IO.fromMarkdown = (src) => {
@@ -1462,8 +1527,8 @@ IO.fromMarkdown = (src) => {
   const mk = (raw) => { let s = raw.trim(); const n = MM.topic(''); let m;
     s = s.replace(/^\[( |x|X)\]\s*/, (_, c) => { n.task = c.trim() ? 100 : 0; return ''; });
     while ((m = /^(\p{Extended_Pictographic}\uFE0F?\u20E3?|[0-9]\uFE0F\u20E3)\s*/u.exec(s)) && MM.ICONS.includes(m[1].trim())) { n.icons = (n.icons || []).concat(m[1].trim()); s = s.slice(m[0].length); }
-    m = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(s); if (m) { s = m[1]; n.link = m[2]; }
-    n.text = s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'); return n; };
+    m = /^\[((?:[^\]]|\](?=\\\())+)\]\(([^)]+)\)$/.exec(s); if (m) { s = m[1]; n.link = m[2]; }
+    n.text = unmd(s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')); return n; };
   let inLinks = false;
   for (const raw of lines) {
     if (/^---+\s*$/.test(raw)) break;
@@ -1472,7 +1537,7 @@ IO.fromMarkdown = (src) => {
     if (inLinks) continue;
     m = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(raw.replace(/\t/g, '    '));
     if (m) { const lvl = 10 + m[1].length; const n = mk(m[2]); while (stack.length && stack[stack.length - 1].lvl >= lvl) stack.pop(); const par = stack[stack.length - 1]; if (par) par.n.ch.push(n); else if (!root) root = n; else tops.push(n); stack.push({ lvl, n }); last = n; continue; }
-    m = /^\s*>\s?(.*)$/.exec(raw); if (m && last) { last.note = (last.note ? last.note + '\n' : '') + m[1]; continue; }
+    m = /^\s*>\s?(.*)$/.exec(raw); if (m && last) { last.note = (last.note ? last.note + '\n' : '') + unmd(m[1]); continue; }
     if (raw.trim() && last && !/^\s*$/.test(raw)) { last.note = (last.note ? last.note + '\n' : '') + raw.trim(); }
   }
   if (!root) return null; if (tops.length) root = MM.topic(t('Główny temat', 'Central topic'), [root, ...tops]);
@@ -1484,7 +1549,7 @@ IO.toTxt = sheets => sheets.map(sh => MM.toOutline(sh.root, { indent: '\t' })).j
 
 /* ============ OPML ============ */
 IO.toOpml = sh => {
-  const rec = (n, ind) => { const a = `text="${xesc(lineOf(n.text))}"${n.note ? ` _note="${xesc(n.note)}"` : ''}${n.link ? ` url="${xesc(n.link)}"` : ''}${n.icons && n.icons.length ? ` _icons="${xesc(n.icons.join(' '))}"` : ''}${n.task != null ? ` _progress="${n.task}"` : ''}`; return n.ch.length ? `${ind}<outline ${a}>\n${n.ch.map(c => rec(c, ind + '  ')).join('\n')}\n${ind}</outline>` : `${ind}<outline ${a}/>`; };
+  const rec = (n, ind) => { const a = `text="${xesc(lineOf(n.text))}"${n.note ? ` _note="${xesc(n.note)}"` : ''}${safeUrl(n.link) ? ` url="${xesc(safeUrl(n.link))}"` : ''}${n.icons && n.icons.length ? ` _icons="${xesc(n.icons.join(' '))}"` : ''}${n.task != null ? ` _progress="${+n.task || 0}"` : ''}`; return n.ch.length ? `${ind}<outline ${a}>\n${n.ch.map(c => rec(c, ind + '  ')).join('\n')}\n${ind}</outline>` : `${ind}<outline ${a}/>`; };
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>${xesc(sh.root.text)}</title>\n    <dateCreated>${new Date().toUTCString()}</dateCreated>\n    <ownerName>KapiMindMap</ownerName>\n  </head>\n  <body>\n${rec(sh.root, '    ')}\n  </body>\n</opml>\n`;
 };
 IO.fromOpml = src => {
@@ -1502,11 +1567,11 @@ IO.toFreeMind = sh => {
   const rec = (n, d, ind) => {
     let a = `TEXT="${xesc(n.text)}" ID="ID_${n.id.replace(/[^a-zA-Z0-9_]/g, '')}"`;
     if (d === 1 && sh.layout === 'map') { const L = MM.layout(sh).by.get(n.id); a += ` POSITION="${L && L.side === 'L' ? 'left' : 'right'}"`; } else if (d === 1) a += ` POSITION="${sh.layout === 'left' ? 'left' : 'right'}"`;
-    if (n.fold && n.ch.length) a += ' FOLDED="true"'; if (n.color) a += ` COLOR="${n.color}"`; if (n.link) a += ` LINK="${xesc(n.link)}"`;
+    if (n.fold && n.ch.length) a += ' FOLDED="true"'; if (color(n.color)) a += ` COLOR="${color(n.color)}"`; if (safeUrl(n.link)) a += ` LINK="${xesc(safeUrl(n.link))}"`;
     let inner = '';
     for (const ic of n.icons || []) if (FM_ICONS[ic]) inner += `${ind}  <icon BUILTIN="${FM_ICONS[ic]}"/>\n`;
     const other = (n.icons || []).filter(ic => !FM_ICONS[ic]); if (other.length) inner += `${ind}  <attribute NAME="kapi-icons" VALUE="${xesc(other.join(' '))}"/>\n`;
-    if (n.task != null) inner += `${ind}  <attribute NAME="kapi-progress" VALUE="${n.task}"/>\n`;
+    if (n.task != null) inner += `${ind}  <attribute NAME="kapi-progress" VALUE="${+n.task || 0}"/>\n`;
     if (n.bold || n.italic) inner += `${ind}  <font NAME="SansSerif" SIZE="12"${n.bold ? ' BOLD="true"' : ''}${n.italic ? ' ITALIC="true"' : ''}/>\n`;
     for (const l of sh.links.filter(l => l.a === n.id)) inner += `${ind}  <arrowlink DESTINATION="ID_${l.b.replace(/[^a-zA-Z0-9_]/g, '')}" ENDARROW="Default" STARTARROW="None"${l.text ? ` MIDDLE_LABEL="${xesc(l.text)}"` : ''}/>\n`;
     if (n.note) inner += `${ind}  <richcontent TYPE="NOTE"><html><head></head><body>${String(n.note).split('\n').map(p => `<p>${xesc(p)}</p>`).join('')}</body></html></richcontent>\n`;
@@ -1550,7 +1615,7 @@ IO.toXmind = async (sheets) => {
     if (n.task != null) { const m = XM_TASK.reduce((a, b) => (Math.abs(b[0] - n.task) < Math.abs(a[0] - n.task) ? b : a)); if (!marks.some(x => x.markerId === m[1])) marks.push({ markerId: m[1] }); }
     if (marks.length) o.markers = marks;
     const lbl = (n.icons || []).filter(i => !XM[i]); if (lbl.length) o.labels = lbl;
-    if (n.note) o.notes = { plain: { content: n.note } }; if (n.link) o.href = n.link; if (n.fold && n.ch.length) o.branch = 'folded';
+    if (n.note) o.notes = { plain: { content: n.note } }; if (safeUrl(n.link)) o.href = safeUrl(n.link); if (n.fold && n.ch.length) o.branch = 'folded';
     if (d === 0) o.structureClass = STRUCT[sh.layout] || STRUCT.map;
     if (n.color || n.bold || n.italic) o.style = { id: MM.uid('st'), properties: Object.assign({}, n.color ? { 'svg:fill': n.color } : {}, n.bold ? { 'fo:font-weight': 'bold' } : {}, n.italic ? { 'fo:font-style': 'italic' } : {}) };
     const ch = n.ch;
@@ -1558,7 +1623,7 @@ IO.toXmind = async (sheets) => {
     return o;
   };
   const content = sheets.map(sh => ({ id: sh.id, class: 'sheet', title: sh.name, rootTopic: jsonTopic(sh.root, sh, 0), relationships: sh.links.map(l => ({ id: l.id, class: 'relationship', end1Id: l.a, end2Id: l.b, title: l.text || '' })), topicPositioning: 'fixed' }));
-  const xmlTopic = (n, d) => `<topic id="${xesc(n.id)}"${n.fold && n.ch.length ? ' branch="folded"' : ''}${n.link ? ` xlink:href="${xesc(n.link)}"` : ''}><title>${xesc(n.text)}</title>${(n.icons || []).filter(i => XM[i]).length ? `<marker-refs>${(n.icons || []).filter(i => XM[i]).map(i => `<marker-ref marker-id="${XM[i]}"/>`).join('')}</marker-refs>` : ''}${n.note ? `<notes><plain>${xesc(n.note)}</plain></notes>` : ''}${n.ch.length ? `<children><topics type="attached">${n.ch.map(c => xmlTopic(c, d + 1)).join('')}</topics></children>` : ''}</topic>`;
+  const xmlTopic = (n, d) => `<topic id="${xesc(n.id)}"${n.fold && n.ch.length ? ' branch="folded"' : ''}${safeUrl(n.link) ? ` xlink:href="${xesc(safeUrl(n.link))}"` : ''}><title>${xesc(n.text)}</title>${(n.icons || []).filter(i => XM[i]).length ? `<marker-refs>${(n.icons || []).filter(i => XM[i]).map(i => `<marker-ref marker-id="${XM[i]}"/>`).join('')}</marker-refs>` : ''}${n.note ? `<notes><plain>${xesc(n.note)}</plain></notes>` : ''}${n.ch.length ? `<children><topics type="attached">${n.ch.map(c => xmlTopic(c, d + 1)).join('')}</topics></children>` : ''}</topic>`;
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="no"?><xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0" xmlns:fo="http://www.w3.org/1999/XSL/Format" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink" version="2.0">${sheets.map(sh => `<sheet id="${xesc(sh.id)}">${xmlTopic(sh.root, 0)}<title>${xesc(sh.name)}</title>${sh.links.length ? `<relationships>${sh.links.map(l => `<relationship id="${xesc(l.id)}" end1="${xesc(l.a)}" end2="${xesc(l.b)}">${l.text ? `<title>${xesc(l.text)}</title>` : ''}</relationship>`).join('')}</relationships>` : ''}</sheet>`).join('')}</xmap-content>`;
   const manifest = { 'file-entries': { 'content.json': {}, 'metadata.json': {}, 'content.xml': {} } };
   const meta = { creator: { name: 'KapiMindMap', version: '1.0' }, dataStructureVersion: '2', layoutEngineVersion: '3' };
@@ -1605,9 +1670,9 @@ IO.fromXmind = async buf => {
 /* ============ Mermaid mindmap ============ */
 IO.toMermaid = sh => {
   const L = ['mindmap']; let k = 0;
-  const safe = s => lineOf(s).replace(/"/g, "'");
+  const safe = s => lineOf(s).replace(/"/g, "'").replace(/</g, '#lt;').replace(/%%/g, '#37;#37;');
   MM.walk(sh.root, (n, p, d) => {
-    const ind = '  '.repeat(d + 1); const txt = (n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + safe(n.text);
+    const ind = '  '.repeat(d + 1); const txt = (n.icons && n.icons.length ? safe(n.icons.join('')) + ' ' : '') + safe(n.text);
     const special = /[()[\]{}]/.test(txt);
     if (d === 0) L.push(`${ind}root((${special ? `"${txt}"` : txt}))`);
     else if (d === 1) L.push(`${ind}n${++k}(${special ? `"${txt}"` : txt})`);
@@ -1622,7 +1687,7 @@ IO.fromMermaid = src => {
     if (!raw.trim() || /^\s*(%%|::icon|:::)/.test(raw)) continue;
     const ind = raw.match(/^\s*/)[0].replace(/\t/g, '    ').length; let s = raw.trim().replace(/:::.*$/, '').trim();
     const m = /^([\w-]*)\s*(\(\(|\)\)|\(|\)|\[|\{\{)(.*?)(\)\)|\(\(|\)|\(|\]|\}\})$/.exec(s); if (m && (m[1] || m[2])) s = m[3];
-    s = s.replace(/^"(.*)"$/, '$1').replace(/^`(.*)`$/, '$1').replace(/<br\s*\/?>/g, '\n');
+    s = s.replace(/^"(.*)"$/, '$1').replace(/^`(.*)`$/, '$1').replace(/<br\s*\/?>/g, '\n').replace(/#lt;/g, '<').replace(/#37;/g, '%');
     items.push({ ind, s });
   }
   if (!items.length) return null;
@@ -1636,7 +1701,7 @@ IO.fromMermaid = src => {
 IO.toPlantUml = sh => {
   const lay = MM.layout(sh); const L = ['@startmindmap', `title ${lineOf(sh.name)}`];
   MM.walk(sh.root, (n, p, d) => { let side = '+'; let x = n; let L1 = lay.by.get(n.id); if (d >= 1) { let a = n; while (MM.parentOf(a.id, sh) !== sh.root) a = MM.parentOf(a.id, sh); L1 = lay.by.get(a.id); side = L1 && L1.side === 'L' ? '-' : '+'; } void x;
-    const mark = d === 0 ? '*' : side.repeat(d + 1); const col = n.color ? `[${n.color}]` : ''; const txt = (n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + n.text;
+    const mark = d === 0 ? '*' : side.repeat(d + 1); const col = color(n.color) ? `[${color(n.color)}]` : ''; const txt = ((n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + n.text).replace(/(\n\s*)([!@])/g, (_, a, c) => a + (c === '!' ? '<U+0021>' : '<U+0040>'));
     L.push(/\n/.test(txt) ? `${mark}${col}:${txt};` : `${mark}${col} ${txt}`); });
   L.push('@endmindmap'); return L.join('\n') + '\n';
 };
@@ -1650,7 +1715,7 @@ IO.fromPlantUml = src => {
     if (m[4] === ':' && !/;\s*$/.test(m[5])) { multi = it; it.s = m[5]; continue; } it.s = it.s.replace(/;\s*$/, '');
     items.push(it);
   }
-  if (!items.length) return null;
+  if (!items.length) return null; items.forEach(it => { it.s = it.s.replace(/<U\+0021>/g, '!').replace(/<U\+0040>/g, '@'); });
   const root = MM.topic(items[0].s); const stack = [{ lvl: items[0].lvl, n: root }];
   for (const it of items.slice(1)) { while (stack.length > 1 && stack[stack.length - 1].lvl >= it.lvl) stack.pop(); const n = MM.topic(it.s); if (it.color) n.color = it.color; if (stack.length === 1 && it.side) n.side = it.side; stack[stack.length - 1].n.ch.push(n); stack.push({ lvl: it.lvl, n }); }
   return root;
@@ -1658,9 +1723,9 @@ IO.fromPlantUml = src => {
 
 /* ============ HTML (interaktywna strona) ============ */
 IO.toHtml = sheets => {
-  const sec = sheets.map((sh, i) => { const svg = MM.sheetSVG(sh, {}); const ol = n => `<li>${n.icons && n.icons.length ? esc(n.icons.join('')) + ' ' : ''}${n.link ? `<a href="${esc(n.link)}">${esc(n.text)}</a>` : esc(n.text)}${n.note ? `<div class="note">${esc(n.note)}</div>` : ''}${n.ch.length ? `<ul>${n.ch.map(ol).join('')}</ul>` : ''}</li>`;
+  const sec = sheets.map((sh, i) => { const svg = MM.sheetSVG(sh, {}); const ol = n => `<li>${n.icons && n.icons.length ? esc(n.icons.join('')) + ' ' : ''}${safeUrl(n.link) ? `<a href="${esc(safeUrl(n.link))}" rel="noopener">${esc(n.text)}</a>` : esc(n.text) + (n.link ? ` (${esc(n.link)})` : '')}${n.note ? `<div class="note">${esc(n.note)}</div>` : ''}${n.ch.length ? `<ul>${n.ch.map(ol).join('')}</ul>` : ''}</li>`;
     return `<section id="s${i}"><h2>${esc(sh.name)}</h2><div class="map" data-z="1">${svg}</div><details><summary>${t('Konspekt', 'Outline')}</summary><ul class="ol">${ol(sh.root)}</ul></details></section>`; }).join('');
-  return `<!DOCTYPE html><html lang="${MM.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(MM.P.title)}</title><style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f1f5f9;color:#1e293b}header{padding:12px 18px;background:linear-gradient(100deg,#4c1d95,#7c3aed 55%,#db2777);color:#fff;display:flex;gap:10px;align-items:center}header h1{font-size:18px;margin:0;flex:1}header a{color:#fff}section{margin:16px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.08);padding:12px 16px}h2{margin:4px 0 10px;font-size:16px}.map{overflow:auto;border:1px solid #e2e8f0;border-radius:10px;cursor:grab;max-height:75vh}.map svg{display:block;transform-origin:0 0}.ol{line-height:1.6}.note{color:#64748b;font-size:13px;font-style:italic;white-space:pre-wrap}summary{cursor:pointer;margin:10px 0;font-weight:700}footer{text-align:center;color:#94a3b8;font-size:12px;padding:10px}</style></head><body><header><h1>🧠 ${esc(MM.P.title)}</h1><span>${t('Ctrl + kółko – powiększenie', 'Ctrl + wheel – zoom')}</span></header>${sec}<footer>KapiMindMap · © 2026 <a href="https://cappysoft.pl">CappySoft.pl</a></footer><script>document.querySelectorAll('.map').forEach(function(m){var s=m.querySelector('svg'),w=s.width.baseVal.value,h=s.height.baseVal.value,z=Math.min(1,(m.clientWidth-4)/w);function ap(){s.setAttribute('width',w*z);s.setAttribute('height',h*z);}ap();m.addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();z=Math.max(.2,Math.min(4,z*(e.deltaY<0?1.15:1/1.15)));ap();},{passive:false});var d=null;m.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,l:m.scrollLeft,t:m.scrollTop};});addEventListener('pointermove',function(e){if(d){m.scrollLeft=d.l-(e.clientX-d.x);m.scrollTop=d.t-(e.clientY-d.y);}});addEventListener('pointerup',function(){d=null;});});<\/script></body></html>`;
+  return `<!DOCTYPE html><html lang="${esc(MM.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(MM.P.title)}</title><style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f1f5f9;color:#1e293b}header{padding:12px 18px;background:linear-gradient(100deg,#4c1d95,#7c3aed 55%,#db2777);color:#fff;display:flex;gap:10px;align-items:center}header h1{font-size:18px;margin:0;flex:1}header a{color:#fff}section{margin:16px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.08);padding:12px 16px}h2{margin:4px 0 10px;font-size:16px}.map{overflow:auto;border:1px solid #e2e8f0;border-radius:10px;cursor:grab;max-height:75vh}.map svg{display:block;transform-origin:0 0}.ol{line-height:1.6}.note{color:#64748b;font-size:13px;font-style:italic;white-space:pre-wrap}summary{cursor:pointer;margin:10px 0;font-weight:700}footer{text-align:center;color:#94a3b8;font-size:12px;padding:10px}</style></head><body><header><h1>🧠 ${esc(MM.P.title)}</h1><span>${t('Ctrl + kółko – powiększenie', 'Ctrl + wheel – zoom')}</span></header>${sec}<footer>KapiMindMap · © 2026 <a href="https://cappysoft.pl">CappySoft.pl</a></footer><script>document.querySelectorAll('.map').forEach(function(m){var s=m.querySelector('svg'),w=s.width.baseVal.value,h=s.height.baseVal.value,z=Math.min(1,(m.clientWidth-4)/w);function ap(){s.setAttribute('width',w*z);s.setAttribute('height',h*z);}ap();m.addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();z=Math.max(.2,Math.min(4,z*(e.deltaY<0?1.15:1/1.15)));ap();},{passive:false});var d=null;m.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,l:m.scrollLeft,t:m.scrollTop};});addEventListener('pointermove',function(e){if(d){m.scrollLeft=d.l-(e.clientX-d.x);m.scrollTop=d.t-(e.clientY-d.y);}});addEventListener('pointerup',function(){d=null;});});<\/script></body></html>`;
 };
 
 /* ============ Word i PowerPoint ============ */
@@ -1747,6 +1812,7 @@ const sheetFrom = (root, name) => { const sh = MM.newSheet((name || root.text).s
 IO.sheetFrom = sheetFrom;
 /** dodaje arkusze do bieżącego projektu (albo zastępuje pusty projekt) */
 IO.addSheets = (sheets, label) => {
+  sheets = MM.uniqueIds(sheets.map(s => MM.clean.sheet(s))); const used = new Set(MM.P.sheets.map(s => s.id)); for (const s of sheets) if (used.has(s.id)) s.id = MM.uid('s'); // import idzie tą samą drogą co plik
   const P = MM.P; const empty = P.sheets.length === 1 && !P.sheets[0].root.ch.length && !MM.hist.undo.length;
   MM.change(() => { if (empty) { P.sheets = sheets; P.cur = 0; P.title = sheets[0].root.text.split('\n')[0]; } else { P.sheets.push(...sheets); P.cur = P.sheets.length - sheets.length; } });
   MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => MM.ed.fit(), 20);
@@ -1795,7 +1861,7 @@ void decodeXml;
    Ten sam mechanizm co w KapiPlanner, dopasowany do drzewa tematów. */
 'use strict';
 (function () {
-const { t, esc, $ } = MM;
+const { t, esc, $, color } = MM;
 const CO = MM.collab = { room: null, peers: new Map(), forceRelay: false, synced: false, brokers: ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], bc: true };
 MM.COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899', '#64748b'];
 
@@ -1863,7 +1929,7 @@ function rebuild(P, m) {
   }
   if (sheets.length) P.sheets = sheets;
   const ci = P.sheets.findIndex(s => s.id === curId); P.cur = ci >= 0 ? ci : Math.min(P.cur | 0, P.sheets.length - 1);
-  if (m.has('m')) Object.assign(P, JSON.parse(m.get('m')));
+  if (m.has('m')) { const v = JSON.parse(m.get('m')).title; if (typeof v === 'string') P.title = v; }
   return P;
 }
 const tick = () => (clock = Math.max(clock + 1, Math.floor(Date.now() / 1000)));
@@ -1887,16 +1953,29 @@ function sendLocal() {
   base = cur;
   if (items.length && CO.room) broadcast({ t: 'ops', items });
 }
+/** sprawdza pojedynczą zmianę od innych, zanim trafi do mapy i historii: znany rodzaj, bezpieczne identyfikatory (te z klucza), poprawna treść; null = pomiń */
+function cleanItem(it) {
+  if (!Array.isArray(it) || typeof it[0] !== 'string') return null; const vv = MM.cleanVersion(it[2]); if (!vv) return null; const k = it[0], v = it[1]; let o;
+  if (v != null) { if (typeof v !== 'string') return null; try { o = JSON.parse(v); } catch (e) { return null; } }
+  const list = L => (Array.isArray(L) ? JSON.stringify(L.map(MM.safeId).filter(Boolean)) : null);
+  if (k === 'm') return MM.isObj(o) && typeof o.title === 'string' ? [k, JSON.stringify({ title: o.title }), vv] : null;
+  if (k === 'o:s') return list(o) ? [k, list(o), vv] : null;
+  const kind = k.slice(0, 2), ids = k.slice(2).split(SEP).map(MM.safeId); if (!/^[Snpol]:$/.test(kind) || ids.length !== (kind === 'S:' ? 1 : 2) || !ids.every(Boolean)) return null;
+  const key = kind + ids.join(SEP), id = ids[ids.length - 1]; if (v == null) return [key, null, vv]; let r = null;
+  if (kind === 'p:') r = typeof o === 'string' ? MM.safeId(o) : null; else if (kind === 'o:') return list(o) ? [key, list(o), vv] : null;
+  else if (MM.isObj(o)) { const x = Object.assign(MM.plain(o), { id }); if (kind === 'S:') r = Object.assign(MM.clean.s(x), { root: MM.safeId(o.root) }); else if (kind === 'l:') r = MM.clean.l(x); else { r = MM.clean.n(x); delete r.fold; } }
+  return r === null ? null : [key, JSON.stringify(r), vv];
+}
 /** zmiany od innych */
 function applyItems(items) {
   sendLocal(); // coś zmienione lokalnie, a jeszcze niewysłane – najpierw to
   const acc = [];
-  for (const [k, v, vv] of items) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
+  for (const [k, v, vv] of (Array.isArray(items) ? items : []).map(cleanItem).filter(Boolean)) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
   if (!acc.length) return false;
   const wasFresh = fresh;
   const patch = P => { const m = fresh ? new Map() : extract(P); for (const [k, v] of acc) { if (v == null) m.delete(k); else m.set(k, v); } return rebuild(P, m); };
-  let P = patch(MM.P);
-  try { P = MM.normalize(P); } catch (e) { console.warn(e); return false; }
+  let P;
+  try { P = MM.normalize(patch(Object.assign({}, MM.P))); } catch (e) { console.warn(e); return false; }
   MM.P = P;
   if (wasFresh) { fresh = false; MM.clearHist(); MM.ed.sel.clear(); MM.ed.focus = null; }
   else for (const L of [MM.hist.undo, MM.hist.redo]) for (let i = 0; i < L.length; i++) { try { const o = JSON.parse(L[i]); const q = patch({ sheets: o.sheets, cur: o.cur, title: o.title }); L[i] = JSON.stringify({ sheets: q.sheets.map(s => Object.assign({}, s, { view: null })), cur: q.cur, title: q.title }); } catch (e) { } }
@@ -1957,9 +2036,9 @@ async function relayOut(env) {
 CO.stats = { tx: 0, rx: 0, bad: 0 };
 async function relayIn(bytes) { if (!CO.room) return; CO.stats.rx++; const env = await open(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); if (env) receive(env, 'relay'); else CO.stats.bad++; }
 function receive(env, via) {
-  if (!env || !env.i || seen.has(env.i) || env.f === MM.me().id) return; seen.add(env.i); if (seen.size > 5000) seen.clear();
+  if (!MM.isObj(env) || !MM.goodId(env.i) || !MM.goodId(env.f) || seen.has(env.i) || env.f === MM.me().id) return; seen.add(env.i); if (seen.size > 5000) seen.clear();
   if (env.to && env.to !== MM.me().id) return;
-  if (env.t === 'ck') { let c = chunks.get(env.id); if (!c) { c = []; chunks.set(env.id, c); } c[env.k] = env.d; if (c.filter(x => x != null).length === env.n) { chunks.delete(env.id); try { receive(JSON.parse(c.join('')), via); } catch (e) { } } return; }
+  if (env.t === 'ck') { if (!MM.goodId(env.id) || typeof env.d !== 'string' || !Number.isInteger(env.n) || env.n < 1 || env.n > 5000 || !Number.isInteger(env.k) || env.k < 0 || env.k >= env.n) return; if (chunks.size > 200) chunks.clear(); let c = chunks.get(env.id); if (!c) { c = []; chunks.set(env.id, c); } c[env.k] = env.d; if (c.filter(x => x != null).length === env.n) { chunks.delete(env.id); try { receive(JSON.parse(c.join('')), via); } catch (e) { } } return; }
   handle(env, via);
 }
 
@@ -1970,9 +2049,9 @@ const mySel = () => ({ s: (MM.ed && MM.ed.focus) || null, sh: MM.P && MM.sheet()
 function handle(env, via) {
   const me = MM.me(); if (env.t === 'hello' && env.j && CO.peers.has(env.f) && !CO.peers.get(env.f).isNew) { const o = CO.peers.get(env.f); try { o.pc && o.pc.close(); } catch (e) { } CO.peers.delete(env.f); } // ktoś wrócił po odświeżeniu
   const p = peerOf(env.f);
-  if (env.n !== undefined) Object.assign(p, { name: String(env.n || '?').slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(env.c) ? env.c : '#94a3b8', sel: typeof env.s === 'string' ? env.s : null, sh: typeof env.sh === 'string' ? env.sh : null });
+  if (env.n !== undefined) Object.assign(p, { name: String(env.n || '?').slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(env.c) ? env.c : '#94a3b8', sel: MM.safeId(env.s) || null, sh: MM.safeId(env.sh) || null });
   if (p.isNew) { p.isNew = false; send(p, Object.assign({ t: 'hello', n: me.name, c: me.color }, mySel())); send(p, { t: 'ops', items: fullState(), full: 1 }); if (!CO.forceRelay && me.id < p.id) startRtc(p, true); MM.ui.toast('👋 ' + t(`${p.name} dołącza do mapy`, `${p.name} joined the map`)); }
-  if (env.t === 'ops') { const it = env.items || []; if (CO.busy()) queue.push(it); else applyItems(it); if (env.full) CO.synced = true; }
+  if (env.t === 'ops') { const it = Array.isArray(env.items) ? env.items : []; if (CO.busy()) queue.push(it); else applyItems(it); if (env.full) CO.synced = true; }
   if (env.t === 'sdp') rtcSdp(p, env.d); if (env.t === 'ice') { if (p.pc) p.pc.addIceCandidate(env.c).catch(() => { }); }
   if (env.t === 'bye') { drop(p); }
   CO.renderPeers();
@@ -1987,7 +2066,7 @@ function startRtc(p, offerer) {
   else pc.ondatachannel = e => setup(e.channel);
 }
 async function rtcSdp(p, d) {
-  if (CO.forceRelay) return;
+  if (CO.forceRelay || !MM.isObj(d)) return;
   if (d.type === 'offer') { if (p.pc) { try { p.pc.close(); } catch (e) { } p.pc = null; } startRtc(p, false); await p.pc.setRemoteDescription(d); const a = await p.pc.createAnswer(); await p.pc.setLocalDescription(a); send(p, { t: 'sdp', d: p.pc.localDescription.toJSON() }, true); }
   else if (p.pc) await p.pc.setRemoteDescription(d).catch(() => { });
 }
@@ -2046,7 +2125,7 @@ CO.renderPeers = () => {
   const live = !!CO.room; document.body.classList.toggle('co-live', live); $('#collabBtn') && $('#collabBtn').classList.toggle('live', live);
   if (!live) { box.innerHTML = ''; box.style.display = 'none'; if ($('#collabBtn')) $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live'); MM.ui.status && MM.ui.status(); return; }
   const st = CO.status(); box.style.display = ''; const all = [{ name: me.name, color: me.color, via: 'me' }, ...CO.peers.values()]; const shown = all.slice(0, 3);
-  box.innerHTML = shown.map(p => `<span class="pe ${p.via}" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span>`).join('') + (all.length > 3 ? `<span class="pe more">+${all.length - 3}</span>` : '') + `<span class="pe-st${st.brokers || CO.room.bc ? '' : ' bad'}">${st.brokers ? '●' : '○'}</span>`;
+  box.innerHTML = shown.map(p => `<span class="pe ${p.via}" style="background:${color(p.color, '#94a3b8')}">${esc(MM.initials(p.name))}</span>`).join('') + (all.length > 3 ? `<span class="pe more">+${all.length - 3}</span>` : '') + `<span class="pe-st${st.brokers || CO.room.bc ? '' : ' bad'}">${st.brokers ? '●' : '○'}</span>`;
   $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live') + ' – ' + all.map(p => p.name + (p.via === 'me' ? ' (' + t('ty', 'you') + ')' : p.via === 'p2p' ? ' · ' + t('bezpośrednio', 'direct') : ' · ' + t('przez przekaźnik', 'via relay'))).join(', ') + ` · 📡 ${st.brokers}/${CO.room.mq.length}`;
   CO.marks(); MM.ui.status && MM.ui.status();
 };
@@ -2057,7 +2136,7 @@ CO.marks = () => {
   for (const p of CO.peers.values()) {
     if (!p.sel || p.sh !== sid) continue; const L = MM.ed.lay.by.get(p.sel); if (!L) continue;
     const lw = Math.max(26, MM.measure(p.name, 10, true) + 12);
-    s += `<g class="peer-mark" data-peer="${esc(p.id)}" data-id="${esc(p.sel)}"><rect x="${L.x - 5}" y="${L.y - 5}" width="${L.w + 10}" height="${L.h + 10}" rx="10" fill="none" stroke="${esc(p.color)}" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="${L.x + L.w + 5 - lw}" y="${L.y - 15}" width="${lw}" height="16" rx="8" fill="${esc(p.color)}"/><text x="${L.x + L.w + 5 - lw / 2}" y="${L.y - 3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="${esc(MM.FONT)}">${esc(p.name)}</text></g>`;
+    s += `<g class="peer-mark" data-peer="${esc(p.id)}" data-id="${esc(p.sel)}"><rect x="${L.x - 5}" y="${L.y - 5}" width="${L.w + 10}" height="${L.h + 10}" rx="10" fill="none" stroke="${color(p.color, '#94a3b8')}" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="${L.x + L.w + 5 - lw}" y="${L.y - 15}" width="${lw}" height="16" rx="8" fill="${color(p.color, '#94a3b8')}"/><text x="${L.x + L.w + 5 - lw / 2}" y="${L.y - 3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="${esc(MM.FONT)}">${esc(p.name)}</text></g>`;
   }
   if (s) w.insertAdjacentHTML('beforeend', `<g class="peer-marks" pointer-events="none">${s}</g>`);
 };
@@ -3225,12 +3304,12 @@ CODE.click = async (k, m, draw) => { if (k === 'big') m.classList.toggle('co-big
 /* KapiMindMap · interfejs: menu, panel boczny, arkusze, okna dialogowe, ekran startowy, prezentacja, wyszukiwanie */
 'use strict';
 (function () {
-const { t, esc, $, $$ } = MM;
+const { t, esc, $, $$, color: col } = MM;
 const UI = MM.ui = {};
 const ED = () => MM.ed;
 
 /* ---------- preferencje ---------- */
-MM.prefs = (() => { try { return JSON.parse(localStorage.getItem('kapimindmap.prefs')) || {}; } catch (e) { return {}; } })();
+MM.prefs = (() => { try { return MM.cleanPrefs(JSON.parse(localStorage.getItem('kapimindmap.prefs'))); } catch (e) { return {}; } })();
 MM.savePrefs = () => { try { localStorage.setItem('kapimindmap.prefs', JSON.stringify(MM.prefs)); } catch (e) { } };
 
 /* ---------- powiadomienia, menu, okna ---------- */
@@ -3331,20 +3410,20 @@ UI.renderSide = () => {
 function stat(sh) { let n = 0, notes = 0, tasks = 0, done = 0, lvl = 0; MM.walk(sh.root, (x, p, d) => { n++; if (x.note) notes++; if (x.task != null) { tasks++; if (x.task >= 100) done++; } lvl = Math.max(lvl, d); }); return { n, notes, tasks, done, lvl }; }
 function topicTab(sh) {
   const ed = ED(); const lk = ed.selLink && sh.links.find(l => l.id === ed.selLink);
-  if (lk) { const idx = MM.index(sh); return `<div class="ins-title"><span class="big-ic">🔗</span><b>${t('Połączenie', 'Connection')}</b></div><div class="ins-sec"><div class="rel-sum">${esc(idx.get(lk.a).n.text)} <b>→</b> ${esc(idx.get(lk.b).n.text)}</div><label class="fld">${t('Opis', 'Label')}<input data-lk="text" value="${esc(lk.text || '')}" placeholder="${t('np. wpływa na', 'e.g. affects')}"></label><div class="fld"><span>${t('Kolor', 'Colour')}</span><div class="colors"><button class="sw none${!lk.color ? ' on' : ''}" data-lkc="" title="auto"></button>${SW.map(c => `<button class="sw${lk.color === c ? ' on' : ''}" style="background:${c}" data-lkc="${c}"></button>`).join('')}</div></div><div class="fld"><span>${t('Linia i groty', 'Line and arrows')}</span><div class="seg">${[['dash', t('przerywana', 'dashed')], ['solid', t('ciągła', 'solid')]].map(([v, l]) => `<button class="${(lk.solid ? 'solid' : 'dash') === v ? 'on' : ''}" data-lks="${v}">${l}</button>`).join('')}</div> <div class="seg">${[['end', '→'], ['both', '↔'], ['none', '—']].map(([v, l]) => `<button class="${(lk.arrow || 'end') === v ? 'on' : ''}" data-lka="${v}">${l}</button>`).join('')}</div></div><label class="fld">${t('Wygięcie', 'Bend')}<input type="range" min="-0.8" max="0.8" step="0.05" data-lk="bend" value="${lk.bend == null ? 0.28 : lk.bend}"></label><div class="row"><button class="btn sm" data-act="lkSwap">⇄ ${t('Odwróć', 'Reverse')}</button><button class="btn sm danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button></div></div>`; }
+  if (lk) { const idx = MM.index(sh); return `<div class="ins-title"><span class="big-ic">🔗</span><b>${t('Połączenie', 'Connection')}</b></div><div class="ins-sec"><div class="rel-sum">${esc(idx.get(lk.a).n.text)} <b>→</b> ${esc(idx.get(lk.b).n.text)}</div><label class="fld">${t('Opis', 'Label')}<input data-lk="text" value="${esc(lk.text || '')}" placeholder="${t('np. wpływa na', 'e.g. affects')}"></label><div class="fld"><span>${t('Kolor', 'Colour')}</span><div class="colors"><button class="sw none${!lk.color ? ' on' : ''}" data-lkc="" title="auto"></button>${SW.map(c => `<button class="sw${lk.color === c ? ' on' : ''}" style="background:${c}" data-lkc="${c}"></button>`).join('')}</div></div><div class="fld"><span>${t('Linia i groty', 'Line and arrows')}</span><div class="seg">${[['dash', t('przerywana', 'dashed')], ['solid', t('ciągła', 'solid')]].map(([v, l]) => `<button class="${(lk.solid ? 'solid' : 'dash') === v ? 'on' : ''}" data-lks="${v}">${l}</button>`).join('')}</div> <div class="seg">${[['end', '→'], ['both', '↔'], ['none', '—']].map(([v, l]) => `<button class="${(lk.arrow || 'end') === v ? 'on' : ''}" data-lka="${v}">${l}</button>`).join('')}</div></div><label class="fld">${t('Wygięcie', 'Bend')}<input type="range" min="-0.8" max="0.8" step="0.05" data-lk="bend" value="${lk.bend == null ? 0.28 : +lk.bend || 0}"></label><div class="row"><button class="btn sm" data-act="lkSwap">⇄ ${t('Odwróć', 'Reverse')}</button><button class="btn sm danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button></div></div>`; }
   const ns = ed.selNodes();
   if (!ns.length) { const s = stat(sh); return `<div class="ins-title"><span class="big-ic">🧠</span><b>${esc(sh.name)}</b></div><div class="ins-sec"><div class="stats">${t('Tematy', 'Topics')}: <b>${s.n}</b> · ${t('poziomy', 'levels')}: <b>${s.lvl + 1}</b> · ${t('notatki', 'notes')}: <b>${s.notes}</b>${s.tasks ? ` · ${t('zadania', 'tasks')}: <b>${s.done}/${s.tasks}</b>` : ''}</div>${s.tasks ? `<div class="prog"><i style="width:${Math.round(s.done / s.tasks * 100)}%"></i></div>` : ''}</div><div class="ins-sec tips"><div class="ins-h">💡 ${t('Jak pracować', 'How to work')}</div><ul><li>${t('Kliknij temat i naciśnij <kbd>Tab</kbd> – dodasz temat podrzędny, <kbd>Enter</kbd> – równorzędny.', 'Click a topic and press <kbd>Tab</kbd> for a subtopic, <kbd>Enter</kbd> for a sibling.')}</li><li>${t('Po prostu zacznij pisać, aby zmienić tekst zaznaczonego tematu.', 'Just start typing to replace the selected topic text.')}</li><li>${t('Przeciągnij temat na inny, aby go przenieść. Upuść go po drugiej stronie środka mapy, by zmienić stronę.', 'Drag a topic onto another to move it. Drop it on the other side of the centre to switch sides.')}</li><li>${t('<kbd>Spacja</kbd> zwija i rozwija gałąź, strzałki przenoszą zaznaczenie.', '<kbd>Space</kbd> collapses a branch, arrows move the selection.')}</li><li>${t('Kliknij dwukrotnie puste miejsce – nowa główna gałąź.', 'Double-click an empty spot – new main branch.')}</li></ul></div>`; }
   const n = ns[0]; const root = sh.root; const multi = ns.length > 1; const L = ed.lay && ed.lay.by.get(n.id);
   const ic = n.icons || []; const isL1 = !multi && MM.parentOf(n.id) === root;
   return `<div class="ins-title"><span class="big-ic" style="background:${L ? L.col : '#6366f1'}">${n === root ? '🧠' : L && L.d === 1 ? '🌿' : '🍃'}</span><b>${multi ? t('Zaznaczone tematy', 'Selected topics') + ': ' + ns.length : n === root ? t('Temat główny', 'Central topic') : L ? t('Temat – poziom', 'Topic – level') + ' ' + L.d : t('Temat', 'Topic')}</b></div>
-${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label>${n.by && n.by.n ? `<p class="hint ed"><span class="av" style="background:${esc(n.by.c || '#94a3b8')}">${esc(MM.initials(n.by.n))}</span> ${t('ostatnio zmienił(a)', 'last changed by')} <b>${esc(n.by.n)}</b>${n.by.at ? ' · ' + esc(new Date(n.by.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''}</div>`}
-<div class="ins-sec"><div class="ins-h">🎨 ${t('Kolor gałęzi', 'Branch colour')}</div><div class="colors"><button class="sw none${!n.color ? ' on' : ''}" data-color="" title="${t('automatyczny', 'automatic')}"></button>${SW.map(c => `<button class="sw${n.color === c ? ' on' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}<label class="sw pick" title="${t('inny kolor', 'custom colour')}"><input type="color" data-k="color" value="${n.color || '#6366f1'}"></label></div>
+${multi ? '' : `<div class="ins-sec"><label class="fld">${t('Tekst', 'Text')}<textarea data-k="text" rows="2">${esc(n.text)}</textarea></label>${n.by && n.by.n ? `<p class="hint ed"><span class="av" style="background:${col(n.by.c, '#94a3b8')}">${esc(MM.initials(n.by.n))}</span> ${t('ostatnio zmienił(a)', 'last changed by')} <b>${esc(n.by.n)}</b>${n.by.at ? ' · ' + esc(new Date(n.by.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })) : ''}</p>` : ''}</div>`}
+<div class="ins-sec"><div class="ins-h">🎨 ${t('Kolor gałęzi', 'Branch colour')}</div><div class="colors"><button class="sw none${!n.color ? ' on' : ''}" data-color="" title="${t('automatyczny', 'automatic')}"></button>${SW.map(c => `<button class="sw${n.color === c ? ' on' : ''}" style="background:${c}" data-color="${c}" title="${c}"></button>`).join('')}<label class="sw pick" title="${t('inny kolor', 'custom colour')}"><input type="color" data-k="color" value="${col(n.color, '#6366f1')}"></label></div>
 <div class="ins-h">${t('Kształt', 'Shape')}</div><div class="seg">${Object.entries(MM.SHAPES).map(([k, f]) => `<button class="${(n.shape || 'auto') === k ? 'on' : ''}" data-shape="${k}">${esc(f())}</button>`).join('')}</div>
 <div class="row"><div class="seg"><button class="${n.bold ? 'on' : ''}" data-tog="bold"><b>B</b></button><button class="${n.italic ? 'on' : ''}" data-tog="italic"><i>I</i></button></div>${isL1 && sh.layout === 'map' ? `<span class="fld inl">${t('Strona', 'Side')}</span><div class="seg">${[['', t('auto', 'auto')], ['L', '⬅'], ['R', '➡']].map(([v, l]) => `<button class="${(n.side || '') === v ? 'on' : ''}" data-side="${v}">${l}</button>`).join('')}</div>` : ''}</div></div>
 <div class="ins-sec"><div class="ins-h">😀 ${t('Ikony', 'Icons')} <small>${t('(Ctrl+1…3 – priorytet)', '(Ctrl+1…3 – priority)')}</small></div><div class="icons">${MM.ICONS.map(x => `<button class="${ic.includes(x) ? 'on' : ''}" data-icon="${x}">${x}</button>`).join('')}</div>
 <div class="ins-h">✅ ${t('Postęp zadania', 'Task progress')}</div><div class="seg">${[[null, t('brak', 'none')], [0, '0%'], [25, '25%'], [50, '50%'], [75, '75%'], [100, '✔ 100%']].map(([v, l]) => `<button class="${(n.task == null ? null : n.task) === v ? 'on' : ''}" data-task="${v == null ? '' : v}">${l}</button>`).join('')}</div></div>
 ${multi ? '' : `<div class="ins-sec"><div class="ins-h">📝 ${t('Notatka', 'Note')}</div><textarea class="note-ta" data-k="note" rows="4" placeholder="${t('Dodatkowe wyjaśnienia, definicje, przykłady…', 'Extra explanations, definitions, examples…')}">${esc(n.note || '')}</textarea>
-<div class="ins-h">🌐 ${t('Odnośnik', 'Hyperlink')}</div><div class="row2"><input data-k="link" class="link-in" value="${esc(n.link || '')}" placeholder="https://…">${n.link ? `<a class="btn sm" href="${esc(n.link)}" target="_blank" rel="noopener">↗</a>` : ''}</div></div>`}
+<div class="ins-h">🌐 ${t('Odnośnik', 'Hyperlink')}</div><div class="row2"><input data-k="link" class="link-in" value="${esc(n.link || '')}" placeholder="https://…">${MM.safeUrl(n.link) ? `<a class="btn sm" href="${esc(MM.safeUrl(n.link))}" target="_blank" rel="noopener">↗</a>` : ''}</div></div>`}
 <div class="ins-sec"><div class="row act-row"><button class="btn sm" data-act="child">↳ ${t('Podrzędny', 'Subtopic')}</button>${n !== root ? `<button class="btn sm" data-act="sib">↓ ${t('Równorzędny', 'Sibling')}</button>` : ''}<button class="btn sm" data-act="link">🔗 ${t('Połącz z…', 'Connect…')}</button>${n.ch.length ? `<button class="btn sm" data-act="fold">${n.fold ? '⊕ ' + t('Rozwiń', 'Expand') : '⊖ ' + t('Zwiń', 'Collapse')}</button>` : ''}${n !== root && !multi ? `<button class="btn sm" data-act="branch">🧩 ${t('Nowy arkusz z gałęzi', 'Branch → new sheet')}</button>` : ''}${n !== root ? `<button class="btn sm danger" data-act="del">🗑 ${t('Usuń', 'Delete')}</button>` : ''}</div>${!multi && n.ch.length ? `<div class="stats">${t('Tematów w gałęzi', 'Topics in branch')}: <b>${MM.count(n) - 1}</b></div>` : ''}</div>`;
 }
 const THUMB = {};
@@ -3359,7 +3438,7 @@ function styleTab(sh) {
 <label class="chk"><input type="checkbox" data-sh="rainbow"${sh.rainbow !== false ? ' checked' : ''}> ${t('każda gałąź w innym kolorze', 'each branch in its own colour')}</label></div>
 <div class="ins-sec"><div class="ins-h">🧭 ${t('Układ', 'Layout')}</div><div class="lays">${Object.entries(MM.LAYOUTS).map(([id, f]) => `<button class="lay${sh.layout === id ? ' on' : ''}" data-layout="${id}">${LAY_IC[id]}<span>${esc(f())}</span></button>`).join('')}</div>
 <div class="ins-h">${t('Linie', 'Lines')}</div><div class="seg">${[['curve', t('krzywe', 'curved')], ['elbow', t('łamane', 'elbow')], ['straight', t('proste', 'straight')]].map(([v, l]) => `<button class="${(sh.line || 'curve') === v ? 'on' : ''}" data-line="${v}">${l}</button>`).join('')}</div>
-<label class="fld">${t('Odstępy', 'Spacing')}<input type="range" min="0.6" max="1.8" step="0.1" data-sh="gap" value="${sh.gap || 1}"></label></div>
+<label class="fld">${t('Odstępy', 'Spacing')}<input type="range" min="0.6" max="1.8" step="0.1" data-sh="gap" value="${+sh.gap || 1}"></label></div>
 <div class="ins-sec"><div class="ins-h">📄 ${t('Arkusz', 'Sheet')}</div><label class="fld">${t('Nazwa arkusza', 'Sheet name')}<input data-sh="name" value="${esc(sh.name)}"></label><div class="row"><button class="btn sm" data-act="fold1">${t('Tylko główne gałęzie', 'Main branches only')}</button><button class="btn sm" data-act="unfold">${t('Rozwiń wszystko', 'Expand all')}</button></div></div>`;
 }
 function sideEvents() {
@@ -3444,7 +3523,7 @@ UI.renderAll = () => { UI.renderTop(); UI.renderSheets(); MM.render(); UI.render
 function optsHtml(op, o) {
   const seg = (k, list) => `<div class="seg">${list.map(([v, l]) => `<button class="${o[k] === v ? 'on' : ''}" data-o="${k}" data-v="${v}">${l}</button>`).join('')}</div>`;
   return (op.includes('scale') ? `<div class="fld"><span>${t('Rozdzielczość', 'Resolution')}</span>${seg('scale', [[1, '1×'], [2, '2×'], [3, '3×'], [4, '4×']])}</div>` : '') +
-    (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round(o.quality * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${o.quality}" data-o="quality"></label>` : '') +
+    (op.includes('quality') ? `<label class="fld">${t('Jakość', 'Quality')} ${Math.round((+o.quality || 0.92) * 100)}%<input type="range" min="0.5" max="1" step="0.02" value="${+o.quality || 0.92}" data-o="quality"></label>` : '') +
     (op.includes('mono') ? `<div class="fld"><span>${t('Kolory', 'Colours')}</span>${seg('mono', [[false, '🎨 ' + t('kolorowo', 'colour')], [true, '🖤 ' + t('oszczędzanie tuszu', 'ink saver')]])}</div>` : '') +
     (op.includes('paper') ? `<div class="fld"><span>${t('Papier', 'Paper')}</span>${seg('paper', [['a4', 'A4'], ['a3', 'A3'], ['letter', 'Letter'], ['fit', t('dopasuj', 'fit')]])}</div><div class="fld"><span>${t('Orientacja', 'Orientation')}</span>${seg('orient', [['auto', t('auto', 'auto')], ['portrait', t('pionowa', 'portrait')], ['landscape', t('pozioma', 'landscape')]])}</div>` : '') +
     (op.includes('transparent') ? `<label class="chk"><input type="checkbox" data-o="transparent"${o.transparent ? ' checked' : ''}> ${t('przezroczyste tło', 'transparent background')}</label><br>` : '') +
@@ -3513,7 +3592,7 @@ UI.start = (first) => {
 <div class="st-sec">${t('Zacznij od pustej mapy albo gotowego przykładu', 'Start with a blank map or a ready example')}</div>
 <div class="st-grid"><button class="st-card blank" data-new="1"><div class="st-th"><span>＋</span></div><b>${t('Pusta mapa', 'Blank map')}</b><em>${t('jeden temat na środku', 'one central topic')}</em></button>${MM.TEMPLATES.map((tp, i) => `<button class="st-card" data-tpl="${tp.id}"><div class="st-th" style="background:${MM.THEMES[tp.make().theme].bg}">${thumbs[i]}</div><b>${tp.icon} ${esc(tp.name())}</b></button>`).join('')}</div>
 <div class="st-row"><button class="btn" data-act="open">📂 ${t('Otwórz plik…', 'Open file…')}</button><button class="btn" data-act="import">📥 ${t('Importuj (XMind, FreeMind, Markdown…)', 'Import (XMind, FreeMind, Markdown…)')}</button>${MM.app.hasAutosave() && first ? `<button class="btn pri" data-act="continue">↩ ${t('Wróć do ostatniej pracy', 'Continue last work')}</button>` : ''}</div>
-${recent.length ? `<div class="st-sec">${t('Ostatnie mapy', 'Recent maps')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${r.sheets} ${t('ark.', 'sh.')}</span></button>`).join('')}</div>` : ''}
+${recent.length ? `<div class="st-sec">${t('Ostatnie mapy', 'Recent maps')}</div><div class="st-recent">${recent.map((r, i) => `<button data-recent="${i}"><b>${esc(r.title)}</b><span>${esc(new Date(r.at).toLocaleString(MM.lang === 'en' ? 'en-GB' : 'pl-PL'))} · ${+r.sheets || 0} ${t('ark.', 'sh.')}</span></button>`).join('')}</div>` : ''}
 <div class="st-foot">© 2026 CappySoft.pl</div></div>`, 'startm' + (first ? ' sticky' : ''));
   m.addEventListener('click', ev => {
     if (ev.target.closest('[data-new]')) { UI.closeModal(); MM.app.newProject(); return; }
@@ -3586,7 +3665,7 @@ UI.collabDlg = () => {
       : `<p>${t('Wyślij ten link osobom, z którymi pracujesz (np. w Teams lub e-dzienniku). <b>Kto ma link, może edytować mapę.</b>', 'Send this link to the people you work with (e.g. in Teams or a class chat). <b>Anyone with the link can edit the map.</b>')}</p>
 <div class="row2 co-link"><input readonly value="${esc(CO.link())}"><button class="btn pri" data-co="copy">📋 ${t('Kopiuj', 'Copy')}</button></div>
 ${CO.code.html()}
-<div class="ins-h">${t('W pokoju', 'In the room')}</div><div class="co-peers"><div class="co-p"><span class="av" style="background:${esc(me.color)}">${esc(MM.initials(me.name))}</span><b>${esc(me.name)}</b><small>${t('ty', 'you')}</small></div>${[...CO.peers.values()].map(p => `<div class="co-p"><span class="av" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span><b>${esc(p.name)}</b><small>${p.via === 'p2p' ? '🔒 ' + t('bezpośrednio', 'direct') : '🔒 ' + t('przez przekaźnik', 'via relay')}</small></div>`).join('') || `<p class="hint">${t('Czekam, aż ktoś dołączy…', 'Waiting for someone to join…')}</p>`}</div>
+<div class="ins-h">${t('W pokoju', 'In the room')}</div><div class="co-peers"><div class="co-p"><span class="av" style="background:${col(me.color, '#64748b')}">${esc(MM.initials(me.name))}</span><b>${esc(me.name)}</b><small>${t('ty', 'you')}</small></div>${[...CO.peers.values()].map(p => `<div class="co-p"><span class="av" style="background:${col(p.color, '#94a3b8')}">${esc(MM.initials(p.name))}</span><b>${esc(p.name)}</b><small>${p.via === 'p2p' ? '🔒 ' + t('bezpośrednio', 'direct') : '🔒 ' + t('przez przekaźnik', 'via relay')}</small></div>`).join('') || `<p class="hint">${t('Czekam, aż ktoś dołączy…', 'Waiting for someone to join…')}</p>`}</div>
 <p class="hint">📡 ${t('Przekaźniki', 'Relays')}: ${st.brokers}/${CO.room.mq.length} ${st.brokers ? '✔' : t('– łączenie… (wspólna praca w kartach tej przeglądarki działa i bez nich)', '– connecting… (tabs in this browser work without them)')}</p>
 <div class="row2"><button class="btn" data-co="me">🙂 ${t('Zmień imię lub kolor', 'Change name or colour')}</button><button class="btn danger" data-co="leave">🚪 ${t('Opuść pokój', 'Leave the room')}</button></div>`;
   };
@@ -3654,7 +3733,7 @@ APP.newProject = (tpl) => {
   setTimeout(() => { MM.ed.fit(); if (!tpl) { const v = MM.ed.view(); v.z = Math.min(v.z, 1.2); const r = $('#stage').getBoundingClientRect(); v.x = r.width / 2; v.y = r.height / 2; MM.ed.applyView(); MM.ed.edit(sh.root.id); } }, 30);
 };
 APP.loadProject = (obj, name) => {
-  try { MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
+  try { obj = MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
   if (MM.collab.room) MM.collab.leave(); delete obj.room;
   const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.collab.reset(); MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
   APP.autosave(); APP.addRecent();
@@ -3688,17 +3767,17 @@ APP.autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { loc
 APP.saveView = () => APP.autosave();
 APP.hasAutosave = () => { try { return !!localStorage.getItem(AUTO); } catch (e) { return false; } };
 APP.savedLabel = () => (APP.autoAt ? `✓ ${t('autozapis', 'autosaved')} ${APP.autoAt.toLocaleTimeString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { hour: '2-digit', minute: '2-digit' })}` : '');
-APP.recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; } };
+APP.recent = () => { try { const L = JSON.parse(localStorage.getItem(RECENT)); return Array.isArray(L) ? L.filter(r => MM.isObj(r) && typeof r.data === 'string').map(r => ({ title: MM.text(r.title), at: +r.at || 0, sheets: +r.sheets || 0, data: r.data })) : []; } catch (e) { return []; } };
 APP.addRecent = () => { try { const data = serialize(); if (data.length > 1500000) return; const L = APP.recent().filter(r => r.title !== MM.P.title); L.unshift({ title: MM.P.title, at: Date.now(), sheets: MM.P.sheets.length, data }); localStorage.setItem(RECENT, JSON.stringify(L.slice(0, 6))); } catch (e) { } };
-APP.openRecent = i => { const r = APP.recent()[i]; if (r) APP.loadProject(JSON.parse(r.data)); };
+APP.openRecent = i => { const r = APP.recent()[i]; if (!r) return; let o = null; try { o = JSON.parse(r.data); } catch (e) { } APP.loadProject(o); };
 
 /* ---------- start ---------- */
 APP.init = () => {
-  MM.lang = Q.get('lang') || MM.prefs.lang || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = MM.lang;
+  const L = [Q.get('lang'), MM.prefs.lang].find(l => l === 'pl' || l === 'en'); MM.lang = L || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = MM.lang;
   if (Q.get('dark') === '1' || (Q.get('dark') !== '0' && MM.prefs.dark)) document.body.classList.add('dark');
   if (MM.prefs.panels === false) document.body.classList.add('noside');
   $('#logo').innerHTML = MM.LOGO(30);
-  let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) MM.normalize(P); } catch (e) { P = null; }
+  let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) P = MM.normalize(P); } catch (e) { P = null; }
   const tp = Q.get('template') && MM.template(Q.get('template'));
   if (tp) { P = MM.newProject(tp.make()); P.title = tp.name(); }
   if (!P) { const s = MM.TEMPLATES[0].make(); P = MM.newProject(s); P.title = MM.TEMPLATES[0].name(); }

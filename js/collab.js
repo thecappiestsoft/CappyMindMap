@@ -5,7 +5,7 @@
    Ten sam mechanizm co w KapiPlanner, dopasowany do drzewa tematów. */
 'use strict';
 (function () {
-const { t, esc, $ } = MM;
+const { t, esc, $, color } = MM;
 const CO = MM.collab = { room: null, peers: new Map(), forceRelay: false, synced: false, brokers: ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'], bc: true };
 MM.COLORS = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#6366f1', '#8b5cf6', '#ec4899', '#64748b'];
 
@@ -73,7 +73,7 @@ function rebuild(P, m) {
   }
   if (sheets.length) P.sheets = sheets;
   const ci = P.sheets.findIndex(s => s.id === curId); P.cur = ci >= 0 ? ci : Math.min(P.cur | 0, P.sheets.length - 1);
-  if (m.has('m')) Object.assign(P, JSON.parse(m.get('m')));
+  if (m.has('m')) { const v = JSON.parse(m.get('m')).title; if (typeof v === 'string') P.title = v; }
   return P;
 }
 const tick = () => (clock = Math.max(clock + 1, Math.floor(Date.now() / 1000)));
@@ -97,16 +97,29 @@ function sendLocal() {
   base = cur;
   if (items.length && CO.room) broadcast({ t: 'ops', items });
 }
+/** sprawdza pojedynczą zmianę od innych, zanim trafi do mapy i historii: znany rodzaj, bezpieczne identyfikatory (te z klucza), poprawna treść; null = pomiń */
+function cleanItem(it) {
+  if (!Array.isArray(it) || typeof it[0] !== 'string') return null; const vv = MM.cleanVersion(it[2]); if (!vv) return null; const k = it[0], v = it[1]; let o;
+  if (v != null) { if (typeof v !== 'string') return null; try { o = JSON.parse(v); } catch (e) { return null; } }
+  const list = L => (Array.isArray(L) ? JSON.stringify(L.map(MM.safeId).filter(Boolean)) : null);
+  if (k === 'm') return MM.isObj(o) && typeof o.title === 'string' ? [k, JSON.stringify({ title: o.title }), vv] : null;
+  if (k === 'o:s') return list(o) ? [k, list(o), vv] : null;
+  const kind = k.slice(0, 2), ids = k.slice(2).split(SEP).map(MM.safeId); if (!/^[Snpol]:$/.test(kind) || ids.length !== (kind === 'S:' ? 1 : 2) || !ids.every(Boolean)) return null;
+  const key = kind + ids.join(SEP), id = ids[ids.length - 1]; if (v == null) return [key, null, vv]; let r = null;
+  if (kind === 'p:') r = typeof o === 'string' ? MM.safeId(o) : null; else if (kind === 'o:') return list(o) ? [key, list(o), vv] : null;
+  else if (MM.isObj(o)) { const x = Object.assign(MM.plain(o), { id }); if (kind === 'S:') r = Object.assign(MM.clean.s(x), { root: MM.safeId(o.root) }); else if (kind === 'l:') r = MM.clean.l(x); else { r = MM.clean.n(x); delete r.fold; } }
+  return r === null ? null : [key, JSON.stringify(r), vv];
+}
 /** zmiany od innych */
 function applyItems(items) {
   sendLocal(); // coś zmienione lokalnie, a jeszcze niewysłane – najpierw to
   const acc = [];
-  for (const [k, v, vv] of items) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
+  for (const [k, v, vv] of (Array.isArray(items) ? items : []).map(cleanItem).filter(Boolean)) { clock = Math.max(clock, vv[0]); if (cmp(vv, ver.get(k) || [-1, '']) > 0) { ver.set(k, vv); acc.push([k, v]); } }
   if (!acc.length) return false;
   const wasFresh = fresh;
   const patch = P => { const m = fresh ? new Map() : extract(P); for (const [k, v] of acc) { if (v == null) m.delete(k); else m.set(k, v); } return rebuild(P, m); };
-  let P = patch(MM.P);
-  try { P = MM.normalize(P); } catch (e) { console.warn(e); return false; }
+  let P;
+  try { P = MM.normalize(patch(Object.assign({}, MM.P))); } catch (e) { console.warn(e); return false; }
   MM.P = P;
   if (wasFresh) { fresh = false; MM.clearHist(); MM.ed.sel.clear(); MM.ed.focus = null; }
   else for (const L of [MM.hist.undo, MM.hist.redo]) for (let i = 0; i < L.length; i++) { try { const o = JSON.parse(L[i]); const q = patch({ sheets: o.sheets, cur: o.cur, title: o.title }); L[i] = JSON.stringify({ sheets: q.sheets.map(s => Object.assign({}, s, { view: null })), cur: q.cur, title: q.title }); } catch (e) { } }
@@ -167,9 +180,9 @@ async function relayOut(env) {
 CO.stats = { tx: 0, rx: 0, bad: 0 };
 async function relayIn(bytes) { if (!CO.room) return; CO.stats.rx++; const env = await open(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)); if (env) receive(env, 'relay'); else CO.stats.bad++; }
 function receive(env, via) {
-  if (!env || !env.i || seen.has(env.i) || env.f === MM.me().id) return; seen.add(env.i); if (seen.size > 5000) seen.clear();
+  if (!MM.isObj(env) || !MM.goodId(env.i) || !MM.goodId(env.f) || seen.has(env.i) || env.f === MM.me().id) return; seen.add(env.i); if (seen.size > 5000) seen.clear();
   if (env.to && env.to !== MM.me().id) return;
-  if (env.t === 'ck') { let c = chunks.get(env.id); if (!c) { c = []; chunks.set(env.id, c); } c[env.k] = env.d; if (c.filter(x => x != null).length === env.n) { chunks.delete(env.id); try { receive(JSON.parse(c.join('')), via); } catch (e) { } } return; }
+  if (env.t === 'ck') { if (!MM.goodId(env.id) || typeof env.d !== 'string' || !Number.isInteger(env.n) || env.n < 1 || env.n > 5000 || !Number.isInteger(env.k) || env.k < 0 || env.k >= env.n) return; if (chunks.size > 200) chunks.clear(); let c = chunks.get(env.id); if (!c) { c = []; chunks.set(env.id, c); } c[env.k] = env.d; if (c.filter(x => x != null).length === env.n) { chunks.delete(env.id); try { receive(JSON.parse(c.join('')), via); } catch (e) { } } return; }
   handle(env, via);
 }
 
@@ -180,9 +193,9 @@ const mySel = () => ({ s: (MM.ed && MM.ed.focus) || null, sh: MM.P && MM.sheet()
 function handle(env, via) {
   const me = MM.me(); if (env.t === 'hello' && env.j && CO.peers.has(env.f) && !CO.peers.get(env.f).isNew) { const o = CO.peers.get(env.f); try { o.pc && o.pc.close(); } catch (e) { } CO.peers.delete(env.f); } // ktoś wrócił po odświeżeniu
   const p = peerOf(env.f);
-  if (env.n !== undefined) Object.assign(p, { name: String(env.n || '?').slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(env.c) ? env.c : '#94a3b8', sel: typeof env.s === 'string' ? env.s : null, sh: typeof env.sh === 'string' ? env.sh : null });
+  if (env.n !== undefined) Object.assign(p, { name: String(env.n || '?').slice(0, 40), color: /^#[0-9a-f]{3,8}$/i.test(env.c) ? env.c : '#94a3b8', sel: MM.safeId(env.s) || null, sh: MM.safeId(env.sh) || null });
   if (p.isNew) { p.isNew = false; send(p, Object.assign({ t: 'hello', n: me.name, c: me.color }, mySel())); send(p, { t: 'ops', items: fullState(), full: 1 }); if (!CO.forceRelay && me.id < p.id) startRtc(p, true); MM.ui.toast('👋 ' + t(`${p.name} dołącza do mapy`, `${p.name} joined the map`)); }
-  if (env.t === 'ops') { const it = env.items || []; if (CO.busy()) queue.push(it); else applyItems(it); if (env.full) CO.synced = true; }
+  if (env.t === 'ops') { const it = Array.isArray(env.items) ? env.items : []; if (CO.busy()) queue.push(it); else applyItems(it); if (env.full) CO.synced = true; }
   if (env.t === 'sdp') rtcSdp(p, env.d); if (env.t === 'ice') { if (p.pc) p.pc.addIceCandidate(env.c).catch(() => { }); }
   if (env.t === 'bye') { drop(p); }
   CO.renderPeers();
@@ -197,7 +210,7 @@ function startRtc(p, offerer) {
   else pc.ondatachannel = e => setup(e.channel);
 }
 async function rtcSdp(p, d) {
-  if (CO.forceRelay) return;
+  if (CO.forceRelay || !MM.isObj(d)) return;
   if (d.type === 'offer') { if (p.pc) { try { p.pc.close(); } catch (e) { } p.pc = null; } startRtc(p, false); await p.pc.setRemoteDescription(d); const a = await p.pc.createAnswer(); await p.pc.setLocalDescription(a); send(p, { t: 'sdp', d: p.pc.localDescription.toJSON() }, true); }
   else if (p.pc) await p.pc.setRemoteDescription(d).catch(() => { });
 }
@@ -256,7 +269,7 @@ CO.renderPeers = () => {
   const live = !!CO.room; document.body.classList.toggle('co-live', live); $('#collabBtn') && $('#collabBtn').classList.toggle('live', live);
   if (!live) { box.innerHTML = ''; box.style.display = 'none'; if ($('#collabBtn')) $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live'); MM.ui.status && MM.ui.status(); return; }
   const st = CO.status(); box.style.display = ''; const all = [{ name: me.name, color: me.color, via: 'me' }, ...CO.peers.values()]; const shown = all.slice(0, 3);
-  box.innerHTML = shown.map(p => `<span class="pe ${p.via}" style="background:${esc(p.color)}">${esc(MM.initials(p.name))}</span>`).join('') + (all.length > 3 ? `<span class="pe more">+${all.length - 3}</span>` : '') + `<span class="pe-st${st.brokers || CO.room.bc ? '' : ' bad'}">${st.brokers ? '●' : '○'}</span>`;
+  box.innerHTML = shown.map(p => `<span class="pe ${p.via}" style="background:${color(p.color, '#94a3b8')}">${esc(MM.initials(p.name))}</span>`).join('') + (all.length > 3 ? `<span class="pe more">+${all.length - 3}</span>` : '') + `<span class="pe-st${st.brokers || CO.room.bc ? '' : ' bad'}">${st.brokers ? '●' : '○'}</span>`;
   $('#collabBtn').title = t('Wspólna praca na żywo', 'Work together live') + ' – ' + all.map(p => p.name + (p.via === 'me' ? ' (' + t('ty', 'you') + ')' : p.via === 'p2p' ? ' · ' + t('bezpośrednio', 'direct') : ' · ' + t('przez przekaźnik', 'via relay'))).join(', ') + ` · 📡 ${st.brokers}/${CO.room.mq.length}`;
   CO.marks(); MM.ui.status && MM.ui.status();
 };
@@ -267,7 +280,7 @@ CO.marks = () => {
   for (const p of CO.peers.values()) {
     if (!p.sel || p.sh !== sid) continue; const L = MM.ed.lay.by.get(p.sel); if (!L) continue;
     const lw = Math.max(26, MM.measure(p.name, 10, true) + 12);
-    s += `<g class="peer-mark" data-peer="${esc(p.id)}" data-id="${esc(p.sel)}"><rect x="${L.x - 5}" y="${L.y - 5}" width="${L.w + 10}" height="${L.h + 10}" rx="10" fill="none" stroke="${esc(p.color)}" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="${L.x + L.w + 5 - lw}" y="${L.y - 15}" width="${lw}" height="16" rx="8" fill="${esc(p.color)}"/><text x="${L.x + L.w + 5 - lw / 2}" y="${L.y - 3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="${esc(MM.FONT)}">${esc(p.name)}</text></g>`;
+    s += `<g class="peer-mark" data-peer="${esc(p.id)}" data-id="${esc(p.sel)}"><rect x="${L.x - 5}" y="${L.y - 5}" width="${L.w + 10}" height="${L.h + 10}" rx="10" fill="none" stroke="${color(p.color, '#94a3b8')}" stroke-width="2.5" stroke-dasharray="6 3"/><rect x="${L.x + L.w + 5 - lw}" y="${L.y - 15}" width="${lw}" height="16" rx="8" fill="${color(p.color, '#94a3b8')}"/><text x="${L.x + L.w + 5 - lw / 2}" y="${L.y - 3.5}" font-size="10" font-weight="700" fill="#fff" text-anchor="middle" font-family="${esc(MM.FONT)}">${esc(p.name)}</text></g>`;
   }
   if (s) w.insertAdjacentHTML('beforeend', `<g class="peer-marks" pointer-events="none">${s}</g>`);
 };

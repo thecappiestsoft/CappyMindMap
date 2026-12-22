@@ -22,7 +22,7 @@ APP.newProject = (tpl) => {
   setTimeout(() => { MM.ed.fit(); if (!tpl) { const v = MM.ed.view(); v.z = Math.min(v.z, 1.2); const r = $('#stage').getBoundingClientRect(); v.x = r.width / 2; v.y = r.height / 2; MM.ed.applyView(); MM.ed.edit(sh.root.id); } }, 30);
 };
 APP.loadProject = (obj, name) => {
-  try { MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
+  try { obj = MM.normalize(obj); } catch (e) { MM.ui.toast('⛔ ' + e.message, 'err'); return; }
   if (MM.collab.room) MM.collab.leave(); delete obj.room;
   const nf = !obj.sheets[obj.cur].view; MM.P = obj; MM.collab.reset(); MM.clearHist(); MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => { if (nf) MM.ed.fit(); else MM.render(); }, 30);
   APP.autosave(); APP.addRecent();
@@ -56,17 +56,17 @@ APP.autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { loc
 APP.saveView = () => APP.autosave();
 APP.hasAutosave = () => { try { return !!localStorage.getItem(AUTO); } catch (e) { return false; } };
 APP.savedLabel = () => (APP.autoAt ? `✓ ${t('autozapis', 'autosaved')} ${APP.autoAt.toLocaleTimeString(MM.lang === 'en' ? 'en-GB' : 'pl-PL', { hour: '2-digit', minute: '2-digit' })}` : '');
-APP.recent = () => { try { return JSON.parse(localStorage.getItem(RECENT)) || []; } catch (e) { return []; } };
+APP.recent = () => { try { const L = JSON.parse(localStorage.getItem(RECENT)); return Array.isArray(L) ? L.filter(r => MM.isObj(r) && typeof r.data === 'string').map(r => ({ title: MM.text(r.title), at: +r.at || 0, sheets: +r.sheets || 0, data: r.data })) : []; } catch (e) { return []; } };
 APP.addRecent = () => { try { const data = serialize(); if (data.length > 1500000) return; const L = APP.recent().filter(r => r.title !== MM.P.title); L.unshift({ title: MM.P.title, at: Date.now(), sheets: MM.P.sheets.length, data }); localStorage.setItem(RECENT, JSON.stringify(L.slice(0, 6))); } catch (e) { } };
-APP.openRecent = i => { const r = APP.recent()[i]; if (r) APP.loadProject(JSON.parse(r.data)); };
+APP.openRecent = i => { const r = APP.recent()[i]; if (!r) return; let o = null; try { o = JSON.parse(r.data); } catch (e) { } APP.loadProject(o); };
 
 /* ---------- start ---------- */
 APP.init = () => {
-  MM.lang = Q.get('lang') || MM.prefs.lang || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = MM.lang;
+  const L = [Q.get('lang'), MM.prefs.lang].find(l => l === 'pl' || l === 'en'); MM.lang = L || ((navigator.language || 'pl').startsWith('pl') ? 'pl' : 'en'); document.documentElement.lang = MM.lang;
   if (Q.get('dark') === '1' || (Q.get('dark') !== '0' && MM.prefs.dark)) document.body.classList.add('dark');
   if (MM.prefs.panels === false) document.body.classList.add('noside');
   $('#logo').innerHTML = MM.LOGO(30);
-  let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) MM.normalize(P); } catch (e) { P = null; }
+  let P = null; try { P = JSON.parse(localStorage.getItem(AUTO)); if (P) P = MM.normalize(P); } catch (e) { P = null; }
   const tp = Q.get('template') && MM.template(Q.get('template'));
   if (tp) { P = MM.newProject(tp.make()); P.title = tp.name(); }
   if (!P) { const s = MM.TEMPLATES[0].make(); P = MM.newProject(s); P.title = MM.TEMPLATES[0].name(); }

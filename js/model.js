@@ -1,7 +1,7 @@
 /* KapiMindMap · model: projekt, arkusze, tematy (drzewo), połączenia, historia zmian, konspekt, szablony */
 'use strict';
 (function () {
-const { t, uid, deep } = MM;
+const { t, uid, deep, plain, isObj, text, oneOf, safeId, color, uniqueIds } = MM;
 MM.FORMAT = 'KapiMindMap'; MM.VERSION = 1; MM.EXT = '.KapiMindMap';
 
 /** temat: { id, text, ch: [], fold, color, icons: [], note, link, task, side, shape, bold, italic } */
@@ -21,20 +21,45 @@ MM.pathTo = (id, sh = MM.sheet()) => { const idx = MM.index(sh); const out = [];
 MM.reId = n => { MM.walk(n, x => { x.id = uid('t'); }); return n; };
 
 /* ---------- normalizacja wczytanych danych ---------- */
-function normTopic(n) {
-  if (!n || typeof n !== 'object') n = { text: String(n || '') };
-  n.id = String(n.id || uid('t')); n.text = String(n.text == null ? '' : n.text); n.ch = Array.isArray(n.ch) ? n.ch.map(normTopic) : [];
-  if (!Array.isArray(n.icons)) n.icons = n.icons ? [String(n.icons)] : [];
-  if (n.task != null && !(n.task >= 0 && n.task <= 100)) n.task = null;
-  return n;
-}
+// Każde wejście (plik, import, wklejenie, pamięć przeglądarki, zmiany od współpracujących osób) przechodzi przez te same funkcje.
+const own = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+const num = (v, a, b) => (typeof v === 'number' && isFinite(v) ? Math.max(a, Math.min(b, v)) : null);
+const flags = (x, ...keys) => { for (const k of keys) if (x[k] != null) x[k] = !!x[k]; };
+const pick = (x, k, f) => { if (x[k] == null) return; const v = f(x[k]); if (v == null || v === '') delete x[k]; else x[k] = v; };
+const CL = MM.clean = {
+  /** treść tematu, bez podtematów */
+  n: v => {
+    const { ch, ...rest } = isObj(v) ? v : { text: text(v) }; void ch; const x = plain(rest);
+    x.id = safeId(x.id) || uid('t'); x.text = text(x.text); flags(x, 'fold', 'bold', 'italic');
+    x.icons = (Array.isArray(x.icons) ? x.icons : x.icons ? [x.icons] : []).map(i => text(i)).filter(Boolean);
+    if (x.task != null) x.task = x.task !== '' && +x.task >= 0 && +x.task <= 100 ? +x.task : null;
+    pick(x, 'color', c => color(c)); pick(x, 'side', s => oneOf(s, ['L', 'R'], '')); pick(x, 'shape', s => (own(MM.SHAPES, s) ? s : ''));
+    for (const k of ['note', 'link']) if (x[k] != null) x[k] = text(x[k]);
+    pick(x, 'by', b => (isObj(b) ? { n: text(b.n), c: color(b.c), at: text(b.at) } : null));
+    return x;
+  },
+  /** temat z całą gałęzią */
+  topic: v => { const x = CL.n(v); x.ch = isObj(v) && Array.isArray(v.ch) ? v.ch.map(CL.topic) : []; return x; },
+  /** połączenie między tematami */
+  l: v => { const x = plain(v); if (!isObj(x) || !(x.a = safeId(x.a)) || !(x.b = safeId(x.b))) return null; x.id = safeId(x.id) || uid('l'); x.text = text(x.text); pick(x, 'color', c => color(c)); pick(x, 'arrow', a => oneOf(a, ['none', 'end', 'both'], '')); flags(x, 'solid'); if ('bend' in x) x.bend = num(x.bend, -5, 5); return x; },
+  /** ustawienia arkusza, bez tematów i połączeń */
+  s: v => {
+    const { root, links, view, ...rest } = v; void root; void links; void view; const x = plain(rest); x.id = safeId(x.id) || uid('s'); x.name = text(x.name) || t('Arkusz 1', 'Sheet 1');
+    x.layout = own(MM.LAYOUTS, x.layout) ? x.layout : 'map'; x.theme = own(MM.THEMES, x.theme) ? x.theme : 'kolor'; x.line = oneOf(x.line, ['curve', 'elbow', 'straight'], 'curve'); x.gap = num(x.gap, 0.2, 5) || 1; x.rainbow = x.rainbow !== false; return x;
+  },
+  sheet: v => {
+    const x = CL.s(v), w = isObj(v.view) ? v.view : {}; x.root = CL.topic(v.root);
+    const all = []; MM.walk(x.root, n => { all.push(n); }); uniqueIds(all); const ids = new Set(all.map(n => n.id));
+    x.links = uniqueIds((Array.isArray(v.links) ? v.links : []).map(CL.l).filter(l => l && l.a !== l.b && ids.has(l.a) && ids.has(l.b))); // bez połączeń do nieistniejących tematów
+    x.view = [w.x, w.y, w.z].every(n => typeof n === 'number' && isFinite(n)) && w.z > 0 ? { x: w.x, y: w.y, z: w.z } : null; return x;
+  },
+};
+/** zwraca sprawdzoną kopię projektu */
 MM.normalize = P => {
-  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.length) throw new Error(t('To nie jest plik KapiMindMap.', 'This is not a KapiMindMap file.'));
-  P.sheets = P.sheets.map(s => { const d = MM.newSheet(s.name, normTopic(s.root)); const o = Object.assign(d, s, { root: d.root }); o.id = String(o.id || uid('s')); o.links = (o.links || []).filter(l => l && l.a && l.b).map(l => Object.assign({ id: uid('l'), text: '' }, l)); return o; });
-  P.cur = Math.max(0, Math.min(P.sheets.length - 1, P.cur | 0)); P.title = String(P.title || P.sheets[0].root.text || 'KapiMindMap');
-  // usunięcie połączeń do nieistniejących tematów
-  for (const s of P.sheets) { const idx = MM.index(s); s.links = s.links.filter(l => idx.has(l.a) && idx.has(l.b) && l.a !== l.b); }
-  return P;
+  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.some(isObj)) throw new Error(t('To nie jest plik KapiMindMap.', 'This is not a KapiMindMap file.'));
+  const { sheets, ...rest } = P; const o = plain(rest); o.version = +o.version || MM.VERSION; o.sheets = uniqueIds(sheets.filter(isObj).map(CL.sheet));
+  o.cur = Math.max(0, Math.min(o.sheets.length - 1, o.cur | 0)); o.title = text(o.title) || o.sheets[0].root.text || 'KapiMindMap';
+  if ('room' in o && !/^[\w-]{1,64}$/.test(text(o.room))) delete o.room; return o;
 };
 
 /* ---------- historia (cofnij / ponów) ---------- */
@@ -42,7 +67,7 @@ MM.hist = { undo: [], redo: [] };
 const snap = () => JSON.stringify({ sheets: MM.P.sheets.map(s => Object.assign({}, s, { view: null })), cur: MM.P.cur, title: MM.P.title });
 MM.pushHist = () => { MM.hist.undo.push(snap()); if (MM.hist.undo.length > 150) MM.hist.undo.shift(); MM.hist.redo = []; };
 MM.clearHist = () => { MM.hist.undo = []; MM.hist.redo = []; };
-function restore(s) { const o = JSON.parse(s); const views = new Map(MM.P.sheets.map(x => [x.id, x.view])); MM.P.sheets = o.sheets.map(x => Object.assign(x, { view: views.get(x.id) || null })); MM.P.cur = Math.min(o.cur, MM.P.sheets.length - 1); MM.P.title = o.title; }
+function restore(s) { const o = MM.normalize(Object.assign(JSON.parse(s), { format: MM.FORMAT })); const views = new Map(MM.P.sheets.map(x => [x.id, x.view])); MM.P.sheets = o.sheets.map(x => Object.assign(x, { view: views.get(x.id) || null })); MM.P.cur = Math.min(o.cur, MM.P.sheets.length - 1); MM.P.title = o.title; }
 MM.undo = () => { if (!MM.hist.undo.length) return false; MM.hist.redo.push(snap()); restore(MM.hist.undo.pop()); return true; };
 MM.redo = () => { if (!MM.hist.redo.length) return false; MM.hist.undo.push(snap()); restore(MM.hist.redo.pop()); return true; };
 /** zmiana z zapisem w historii; opts.merge – łącz kolejne zmiany o tym samym kluczu (np. pisanie w polu) */
