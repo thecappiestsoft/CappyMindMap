@@ -1,7 +1,7 @@
 /* KapiMindMap · eksport i import: obrazy, PDF, Word, PowerPoint, HTML, Markdown, TXT, OPML, FreeMind, XMind, Mermaid, PlantUML */
 'use strict';
 (function () {
-const { t, esc, xesc, makeZip, readZip, download, safeName, readFileAs } = MM;
+const { t, esc, xesc, color, safeUrl, makeZip, readZip, download, safeName, readFileAs } = MM;
 const IO = MM.io = {};
 const O = () => MM.office;
 
@@ -12,20 +12,24 @@ IO.canvas = pngOf;
 const decodeXml = s => String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&amp;/g, '&');
 const parseXml = s => { const d = new DOMParser().parseFromString(s, 'application/xml'); if (d.querySelector('parsererror')) throw new Error(t('Niepoprawny plik XML.', 'Invalid XML file.')); return d; };
 const kids = (el, name) => [...el.children].filter(c => c.localName === name);
+/** tekst w Markdown: bez znaczników HTML i przypadkowych odnośników; unmd odwraca to przy imporcie */
+const md = s => String(s == null ? '' : s).replace(/&(?=lt;)/g, '&amp;').replace(/</g, '&lt;').replace(/\]\(/g, ']\\(');
+const unmd = s => s.replace(/&amp;(?=lt;)|&lt;/g, m => (m === '&lt;' ? '<' : '&')).replace(/\]\\\(/g, '](');
+const mdUrl = u => u.replace(/[\s<>()]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'));
 const lineOf = s => String(s || '').replace(/\s*\n\s*/g, ' ');
 
 /* ============ Markdown ============ */
 IO.toMarkdown = (sheets) => sheets.map(sh => {
   const L = [];
-  const pre = n => (n.icons && n.icons.length ? n.icons.join('') + ' ' : '');
-  const txt = n => pre(n) + (n.link ? `[${lineOf(n.text)}](${n.link})` : lineOf(n.text));
+  const pre = n => (n.icons && n.icons.length ? md(n.icons.join('')) + ' ' : '');
+  const txt = n => pre(n) + (safeUrl(n.link) ? `[${md(lineOf(n.text))}](${mdUrl(safeUrl(n.link))})` : md(lineOf(n.text)));
   MM.walk(sh.root, (n, p, d) => {
     if (d === 0) L.push(`# ${txt(n)}`, '');
     else if (d === 1) L.push('', `## ${txt(n)}`, '');
     else L.push(`${'  '.repeat(d - 2)}- ${n.task != null ? (n.task >= 100 ? '[x] ' : '[ ] ') : ''}${txt(n)}`);
-    if (n.note) { const ind = d >= 2 ? '  '.repeat(d - 1) : ''; L.push(...String(n.note).split('\n').map(x => `${ind}> ${x}`)); if (d < 2) L.push(''); }
+    if (n.note) { const ind = d >= 2 ? '  '.repeat(d - 1) : ''; L.push(...String(n.note).split('\n').map(x => `${ind}> ${md(x)}`)); if (d < 2) L.push(''); }
   });
-  if (sh.links.length) { const idx = MM.index(sh); L.push('', `## ${t('Połączenia', 'Connections')}`, ''); for (const l of sh.links) L.push(`- ${lineOf(idx.get(l.a).n.text)} → ${lineOf(idx.get(l.b).n.text)}${l.text ? ` (${l.text})` : ''}`); }
+  if (sh.links.length) { const idx = MM.index(sh); L.push('', `## ${t('Połączenia', 'Connections')}`, ''); for (const l of sh.links) L.push(`- ${md(lineOf(idx.get(l.a).n.text))} → ${md(lineOf(idx.get(l.b).n.text))}${l.text ? ` (${md(lineOf(l.text))})` : ''}`); }
   return L.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
 }).join('\n---\n\n');
 IO.fromMarkdown = (src) => {
@@ -33,8 +37,8 @@ IO.fromMarkdown = (src) => {
   const mk = (raw) => { let s = raw.trim(); const n = MM.topic(''); let m;
     s = s.replace(/^\[( |x|X)\]\s*/, (_, c) => { n.task = c.trim() ? 100 : 0; return ''; });
     while ((m = /^(\p{Extended_Pictographic}\uFE0F?\u20E3?|[0-9]\uFE0F\u20E3)\s*/u.exec(s)) && MM.ICONS.includes(m[1].trim())) { n.icons = (n.icons || []).concat(m[1].trim()); s = s.slice(m[0].length); }
-    m = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(s); if (m) { s = m[1]; n.link = m[2]; }
-    n.text = s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'); return n; };
+    m = /^\[((?:[^\]]|\](?=\\\())+)\]\(([^)]+)\)$/.exec(s); if (m) { s = m[1]; n.link = m[2]; }
+    n.text = unmd(s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1')); return n; };
   let inLinks = false;
   for (const raw of lines) {
     if (/^---+\s*$/.test(raw)) break;
@@ -43,7 +47,7 @@ IO.fromMarkdown = (src) => {
     if (inLinks) continue;
     m = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/.exec(raw.replace(/\t/g, '    '));
     if (m) { const lvl = 10 + m[1].length; const n = mk(m[2]); while (stack.length && stack[stack.length - 1].lvl >= lvl) stack.pop(); const par = stack[stack.length - 1]; if (par) par.n.ch.push(n); else if (!root) root = n; else tops.push(n); stack.push({ lvl, n }); last = n; continue; }
-    m = /^\s*>\s?(.*)$/.exec(raw); if (m && last) { last.note = (last.note ? last.note + '\n' : '') + m[1]; continue; }
+    m = /^\s*>\s?(.*)$/.exec(raw); if (m && last) { last.note = (last.note ? last.note + '\n' : '') + unmd(m[1]); continue; }
     if (raw.trim() && last && !/^\s*$/.test(raw)) { last.note = (last.note ? last.note + '\n' : '') + raw.trim(); }
   }
   if (!root) return null; if (tops.length) root = MM.topic(t('Główny temat', 'Central topic'), [root, ...tops]);
@@ -55,7 +59,7 @@ IO.toTxt = sheets => sheets.map(sh => MM.toOutline(sh.root, { indent: '\t' })).j
 
 /* ============ OPML ============ */
 IO.toOpml = sh => {
-  const rec = (n, ind) => { const a = `text="${xesc(lineOf(n.text))}"${n.note ? ` _note="${xesc(n.note)}"` : ''}${n.link ? ` url="${xesc(n.link)}"` : ''}${n.icons && n.icons.length ? ` _icons="${xesc(n.icons.join(' '))}"` : ''}${n.task != null ? ` _progress="${n.task}"` : ''}`; return n.ch.length ? `${ind}<outline ${a}>\n${n.ch.map(c => rec(c, ind + '  ')).join('\n')}\n${ind}</outline>` : `${ind}<outline ${a}/>`; };
+  const rec = (n, ind) => { const a = `text="${xesc(lineOf(n.text))}"${n.note ? ` _note="${xesc(n.note)}"` : ''}${safeUrl(n.link) ? ` url="${xesc(safeUrl(n.link))}"` : ''}${n.icons && n.icons.length ? ` _icons="${xesc(n.icons.join(' '))}"` : ''}${n.task != null ? ` _progress="${+n.task || 0}"` : ''}`; return n.ch.length ? `${ind}<outline ${a}>\n${n.ch.map(c => rec(c, ind + '  ')).join('\n')}\n${ind}</outline>` : `${ind}<outline ${a}/>`; };
   return `<?xml version="1.0" encoding="UTF-8"?>\n<opml version="2.0">\n  <head>\n    <title>${xesc(sh.root.text)}</title>\n    <dateCreated>${new Date().toUTCString()}</dateCreated>\n    <ownerName>KapiMindMap</ownerName>\n  </head>\n  <body>\n${rec(sh.root, '    ')}\n  </body>\n</opml>\n`;
 };
 IO.fromOpml = src => {
@@ -73,11 +77,11 @@ IO.toFreeMind = sh => {
   const rec = (n, d, ind) => {
     let a = `TEXT="${xesc(n.text)}" ID="ID_${n.id.replace(/[^a-zA-Z0-9_]/g, '')}"`;
     if (d === 1 && sh.layout === 'map') { const L = MM.layout(sh).by.get(n.id); a += ` POSITION="${L && L.side === 'L' ? 'left' : 'right'}"`; } else if (d === 1) a += ` POSITION="${sh.layout === 'left' ? 'left' : 'right'}"`;
-    if (n.fold && n.ch.length) a += ' FOLDED="true"'; if (n.color) a += ` COLOR="${n.color}"`; if (n.link) a += ` LINK="${xesc(n.link)}"`;
+    if (n.fold && n.ch.length) a += ' FOLDED="true"'; if (color(n.color)) a += ` COLOR="${color(n.color)}"`; if (safeUrl(n.link)) a += ` LINK="${xesc(safeUrl(n.link))}"`;
     let inner = '';
     for (const ic of n.icons || []) if (FM_ICONS[ic]) inner += `${ind}  <icon BUILTIN="${FM_ICONS[ic]}"/>\n`;
     const other = (n.icons || []).filter(ic => !FM_ICONS[ic]); if (other.length) inner += `${ind}  <attribute NAME="kapi-icons" VALUE="${xesc(other.join(' '))}"/>\n`;
-    if (n.task != null) inner += `${ind}  <attribute NAME="kapi-progress" VALUE="${n.task}"/>\n`;
+    if (n.task != null) inner += `${ind}  <attribute NAME="kapi-progress" VALUE="${+n.task || 0}"/>\n`;
     if (n.bold || n.italic) inner += `${ind}  <font NAME="SansSerif" SIZE="12"${n.bold ? ' BOLD="true"' : ''}${n.italic ? ' ITALIC="true"' : ''}/>\n`;
     for (const l of sh.links.filter(l => l.a === n.id)) inner += `${ind}  <arrowlink DESTINATION="ID_${l.b.replace(/[^a-zA-Z0-9_]/g, '')}" ENDARROW="Default" STARTARROW="None"${l.text ? ` MIDDLE_LABEL="${xesc(l.text)}"` : ''}/>\n`;
     if (n.note) inner += `${ind}  <richcontent TYPE="NOTE"><html><head></head><body>${String(n.note).split('\n').map(p => `<p>${xesc(p)}</p>`).join('')}</body></html></richcontent>\n`;
@@ -121,7 +125,7 @@ IO.toXmind = async (sheets) => {
     if (n.task != null) { const m = XM_TASK.reduce((a, b) => (Math.abs(b[0] - n.task) < Math.abs(a[0] - n.task) ? b : a)); if (!marks.some(x => x.markerId === m[1])) marks.push({ markerId: m[1] }); }
     if (marks.length) o.markers = marks;
     const lbl = (n.icons || []).filter(i => !XM[i]); if (lbl.length) o.labels = lbl;
-    if (n.note) o.notes = { plain: { content: n.note } }; if (n.link) o.href = n.link; if (n.fold && n.ch.length) o.branch = 'folded';
+    if (n.note) o.notes = { plain: { content: n.note } }; if (safeUrl(n.link)) o.href = safeUrl(n.link); if (n.fold && n.ch.length) o.branch = 'folded';
     if (d === 0) o.structureClass = STRUCT[sh.layout] || STRUCT.map;
     if (n.color || n.bold || n.italic) o.style = { id: MM.uid('st'), properties: Object.assign({}, n.color ? { 'svg:fill': n.color } : {}, n.bold ? { 'fo:font-weight': 'bold' } : {}, n.italic ? { 'fo:font-style': 'italic' } : {}) };
     const ch = n.ch;
@@ -129,7 +133,7 @@ IO.toXmind = async (sheets) => {
     return o;
   };
   const content = sheets.map(sh => ({ id: sh.id, class: 'sheet', title: sh.name, rootTopic: jsonTopic(sh.root, sh, 0), relationships: sh.links.map(l => ({ id: l.id, class: 'relationship', end1Id: l.a, end2Id: l.b, title: l.text || '' })), topicPositioning: 'fixed' }));
-  const xmlTopic = (n, d) => `<topic id="${xesc(n.id)}"${n.fold && n.ch.length ? ' branch="folded"' : ''}${n.link ? ` xlink:href="${xesc(n.link)}"` : ''}><title>${xesc(n.text)}</title>${(n.icons || []).filter(i => XM[i]).length ? `<marker-refs>${(n.icons || []).filter(i => XM[i]).map(i => `<marker-ref marker-id="${XM[i]}"/>`).join('')}</marker-refs>` : ''}${n.note ? `<notes><plain>${xesc(n.note)}</plain></notes>` : ''}${n.ch.length ? `<children><topics type="attached">${n.ch.map(c => xmlTopic(c, d + 1)).join('')}</topics></children>` : ''}</topic>`;
+  const xmlTopic = (n, d) => `<topic id="${xesc(n.id)}"${n.fold && n.ch.length ? ' branch="folded"' : ''}${safeUrl(n.link) ? ` xlink:href="${xesc(safeUrl(n.link))}"` : ''}><title>${xesc(n.text)}</title>${(n.icons || []).filter(i => XM[i]).length ? `<marker-refs>${(n.icons || []).filter(i => XM[i]).map(i => `<marker-ref marker-id="${XM[i]}"/>`).join('')}</marker-refs>` : ''}${n.note ? `<notes><plain>${xesc(n.note)}</plain></notes>` : ''}${n.ch.length ? `<children><topics type="attached">${n.ch.map(c => xmlTopic(c, d + 1)).join('')}</topics></children>` : ''}</topic>`;
   const xml = `<?xml version="1.0" encoding="UTF-8" standalone="no"?><xmap-content xmlns="urn:xmind:xmap:xmlns:content:2.0" xmlns:fo="http://www.w3.org/1999/XSL/Format" xmlns:svg="http://www.w3.org/2000/svg" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:xlink="http://www.w3.org/1999/xlink" version="2.0">${sheets.map(sh => `<sheet id="${xesc(sh.id)}">${xmlTopic(sh.root, 0)}<title>${xesc(sh.name)}</title>${sh.links.length ? `<relationships>${sh.links.map(l => `<relationship id="${xesc(l.id)}" end1="${xesc(l.a)}" end2="${xesc(l.b)}">${l.text ? `<title>${xesc(l.text)}</title>` : ''}</relationship>`).join('')}</relationships>` : ''}</sheet>`).join('')}</xmap-content>`;
   const manifest = { 'file-entries': { 'content.json': {}, 'metadata.json': {}, 'content.xml': {} } };
   const meta = { creator: { name: 'KapiMindMap', version: '1.0' }, dataStructureVersion: '2', layoutEngineVersion: '3' };
@@ -176,9 +180,9 @@ IO.fromXmind = async buf => {
 /* ============ Mermaid mindmap ============ */
 IO.toMermaid = sh => {
   const L = ['mindmap']; let k = 0;
-  const safe = s => lineOf(s).replace(/"/g, "'");
+  const safe = s => lineOf(s).replace(/"/g, "'").replace(/</g, '#lt;').replace(/%%/g, '#37;#37;');
   MM.walk(sh.root, (n, p, d) => {
-    const ind = '  '.repeat(d + 1); const txt = (n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + safe(n.text);
+    const ind = '  '.repeat(d + 1); const txt = (n.icons && n.icons.length ? safe(n.icons.join('')) + ' ' : '') + safe(n.text);
     const special = /[()[\]{}]/.test(txt);
     if (d === 0) L.push(`${ind}root((${special ? `"${txt}"` : txt}))`);
     else if (d === 1) L.push(`${ind}n${++k}(${special ? `"${txt}"` : txt})`);
@@ -193,7 +197,7 @@ IO.fromMermaid = src => {
     if (!raw.trim() || /^\s*(%%|::icon|:::)/.test(raw)) continue;
     const ind = raw.match(/^\s*/)[0].replace(/\t/g, '    ').length; let s = raw.trim().replace(/:::.*$/, '').trim();
     const m = /^([\w-]*)\s*(\(\(|\)\)|\(|\)|\[|\{\{)(.*?)(\)\)|\(\(|\)|\(|\]|\}\})$/.exec(s); if (m && (m[1] || m[2])) s = m[3];
-    s = s.replace(/^"(.*)"$/, '$1').replace(/^`(.*)`$/, '$1').replace(/<br\s*\/?>/g, '\n');
+    s = s.replace(/^"(.*)"$/, '$1').replace(/^`(.*)`$/, '$1').replace(/<br\s*\/?>/g, '\n').replace(/#lt;/g, '<').replace(/#37;/g, '%');
     items.push({ ind, s });
   }
   if (!items.length) return null;
@@ -207,7 +211,7 @@ IO.fromMermaid = src => {
 IO.toPlantUml = sh => {
   const lay = MM.layout(sh); const L = ['@startmindmap', `title ${lineOf(sh.name)}`];
   MM.walk(sh.root, (n, p, d) => { let side = '+'; let x = n; let L1 = lay.by.get(n.id); if (d >= 1) { let a = n; while (MM.parentOf(a.id, sh) !== sh.root) a = MM.parentOf(a.id, sh); L1 = lay.by.get(a.id); side = L1 && L1.side === 'L' ? '-' : '+'; } void x;
-    const mark = d === 0 ? '*' : side.repeat(d + 1); const col = n.color ? `[${n.color}]` : ''; const txt = (n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + n.text;
+    const mark = d === 0 ? '*' : side.repeat(d + 1); const col = color(n.color) ? `[${color(n.color)}]` : ''; const txt = ((n.icons && n.icons.length ? n.icons.join('') + ' ' : '') + n.text).replace(/(\n\s*)([!@])/g, (_, a, c) => a + (c === '!' ? '<U+0021>' : '<U+0040>'));
     L.push(/\n/.test(txt) ? `${mark}${col}:${txt};` : `${mark}${col} ${txt}`); });
   L.push('@endmindmap'); return L.join('\n') + '\n';
 };
@@ -221,7 +225,7 @@ IO.fromPlantUml = src => {
     if (m[4] === ':' && !/;\s*$/.test(m[5])) { multi = it; it.s = m[5]; continue; } it.s = it.s.replace(/;\s*$/, '');
     items.push(it);
   }
-  if (!items.length) return null;
+  if (!items.length) return null; items.forEach(it => { it.s = it.s.replace(/<U\+0021>/g, '!').replace(/<U\+0040>/g, '@'); });
   const root = MM.topic(items[0].s); const stack = [{ lvl: items[0].lvl, n: root }];
   for (const it of items.slice(1)) { while (stack.length > 1 && stack[stack.length - 1].lvl >= it.lvl) stack.pop(); const n = MM.topic(it.s); if (it.color) n.color = it.color; if (stack.length === 1 && it.side) n.side = it.side; stack[stack.length - 1].n.ch.push(n); stack.push({ lvl: it.lvl, n }); }
   return root;
@@ -229,9 +233,9 @@ IO.fromPlantUml = src => {
 
 /* ============ HTML (interaktywna strona) ============ */
 IO.toHtml = sheets => {
-  const sec = sheets.map((sh, i) => { const svg = MM.sheetSVG(sh, {}); const ol = n => `<li>${n.icons && n.icons.length ? esc(n.icons.join('')) + ' ' : ''}${n.link ? `<a href="${esc(n.link)}">${esc(n.text)}</a>` : esc(n.text)}${n.note ? `<div class="note">${esc(n.note)}</div>` : ''}${n.ch.length ? `<ul>${n.ch.map(ol).join('')}</ul>` : ''}</li>`;
+  const sec = sheets.map((sh, i) => { const svg = MM.sheetSVG(sh, {}); const ol = n => `<li>${n.icons && n.icons.length ? esc(n.icons.join('')) + ' ' : ''}${safeUrl(n.link) ? `<a href="${esc(safeUrl(n.link))}" rel="noopener">${esc(n.text)}</a>` : esc(n.text) + (n.link ? ` (${esc(n.link)})` : '')}${n.note ? `<div class="note">${esc(n.note)}</div>` : ''}${n.ch.length ? `<ul>${n.ch.map(ol).join('')}</ul>` : ''}</li>`;
     return `<section id="s${i}"><h2>${esc(sh.name)}</h2><div class="map" data-z="1">${svg}</div><details><summary>${t('Konspekt', 'Outline')}</summary><ul class="ol">${ol(sh.root)}</ul></details></section>`; }).join('');
-  return `<!DOCTYPE html><html lang="${MM.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(MM.P.title)}</title><style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f1f5f9;color:#1e293b}header{padding:12px 18px;background:linear-gradient(100deg,#4c1d95,#7c3aed 55%,#db2777);color:#fff;display:flex;gap:10px;align-items:center}header h1{font-size:18px;margin:0;flex:1}header a{color:#fff}section{margin:16px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.08);padding:12px 16px}h2{margin:4px 0 10px;font-size:16px}.map{overflow:auto;border:1px solid #e2e8f0;border-radius:10px;cursor:grab;max-height:75vh}.map svg{display:block;transform-origin:0 0}.ol{line-height:1.6}.note{color:#64748b;font-size:13px;font-style:italic;white-space:pre-wrap}summary{cursor:pointer;margin:10px 0;font-weight:700}footer{text-align:center;color:#94a3b8;font-size:12px;padding:10px}</style></head><body><header><h1>🧠 ${esc(MM.P.title)}</h1><span>${t('Ctrl + kółko – powiększenie', 'Ctrl + wheel – zoom')}</span></header>${sec}<footer>KapiMindMap · © 2026 <a href="https://cappysoft.pl">CappySoft.pl</a></footer><script>document.querySelectorAll('.map').forEach(function(m){var s=m.querySelector('svg'),w=s.width.baseVal.value,h=s.height.baseVal.value,z=Math.min(1,(m.clientWidth-4)/w);function ap(){s.setAttribute('width',w*z);s.setAttribute('height',h*z);}ap();m.addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();z=Math.max(.2,Math.min(4,z*(e.deltaY<0?1.15:1/1.15)));ap();},{passive:false});var d=null;m.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,l:m.scrollLeft,t:m.scrollTop};});addEventListener('pointermove',function(e){if(d){m.scrollLeft=d.l-(e.clientX-d.x);m.scrollTop=d.t-(e.clientY-d.y);}});addEventListener('pointerup',function(){d=null;});});<\/script></body></html>`;
+  return `<!DOCTYPE html><html lang="${esc(MM.lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(MM.P.title)}</title><style>body{margin:0;font-family:"Segoe UI",Arial,sans-serif;background:#f1f5f9;color:#1e293b}header{padding:12px 18px;background:linear-gradient(100deg,#4c1d95,#7c3aed 55%,#db2777);color:#fff;display:flex;gap:10px;align-items:center}header h1{font-size:18px;margin:0;flex:1}header a{color:#fff}section{margin:16px;background:#fff;border-radius:14px;box-shadow:0 4px 18px rgba(0,0,0,.08);padding:12px 16px}h2{margin:4px 0 10px;font-size:16px}.map{overflow:auto;border:1px solid #e2e8f0;border-radius:10px;cursor:grab;max-height:75vh}.map svg{display:block;transform-origin:0 0}.ol{line-height:1.6}.note{color:#64748b;font-size:13px;font-style:italic;white-space:pre-wrap}summary{cursor:pointer;margin:10px 0;font-weight:700}footer{text-align:center;color:#94a3b8;font-size:12px;padding:10px}</style></head><body><header><h1>🧠 ${esc(MM.P.title)}</h1><span>${t('Ctrl + kółko – powiększenie', 'Ctrl + wheel – zoom')}</span></header>${sec}<footer>KapiMindMap · © 2026 <a href="https://cappysoft.pl">CappySoft.pl</a></footer><script>document.querySelectorAll('.map').forEach(function(m){var s=m.querySelector('svg'),w=s.width.baseVal.value,h=s.height.baseVal.value,z=Math.min(1,(m.clientWidth-4)/w);function ap(){s.setAttribute('width',w*z);s.setAttribute('height',h*z);}ap();m.addEventListener('wheel',function(e){if(!e.ctrlKey)return;e.preventDefault();z=Math.max(.2,Math.min(4,z*(e.deltaY<0?1.15:1/1.15)));ap();},{passive:false});var d=null;m.addEventListener('pointerdown',function(e){d={x:e.clientX,y:e.clientY,l:m.scrollLeft,t:m.scrollTop};});addEventListener('pointermove',function(e){if(d){m.scrollLeft=d.l-(e.clientX-d.x);m.scrollTop=d.t-(e.clientY-d.y);}});addEventListener('pointerup',function(){d=null;});});<\/script></body></html>`;
 };
 
 /* ============ Word i PowerPoint ============ */
@@ -318,6 +322,7 @@ const sheetFrom = (root, name) => { const sh = MM.newSheet((name || root.text).s
 IO.sheetFrom = sheetFrom;
 /** dodaje arkusze do bieżącego projektu (albo zastępuje pusty projekt) */
 IO.addSheets = (sheets, label) => {
+  sheets = MM.uniqueIds(sheets.map(s => MM.clean.sheet(s))); const used = new Set(MM.P.sheets.map(s => s.id)); for (const s of sheets) if (used.has(s.id)) s.id = MM.uid('s'); // import idzie tą samą drogą co plik
   const P = MM.P; const empty = P.sheets.length === 1 && !P.sheets[0].root.ch.length && !MM.hist.undo.length;
   MM.change(() => { if (empty) { P.sheets = sheets; P.cur = 0; P.title = sheets[0].root.text.split('\n')[0]; } else { P.sheets.push(...sheets); P.cur = P.sheets.length - sheets.length; } });
   MM.ed.sel.clear(); MM.ui.renderAll(); setTimeout(() => MM.ed.fit(), 20);

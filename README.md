@@ -105,6 +105,7 @@ Czysty JavaScript bez bibliotek i bez kroku budowania.
 - `js/ui.js`: menu, panel boczny, arkusze, okna, ekran startowy, prezentacja, okno wspólnej pracy
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `tools/test.py`: testy w Chromium (Playwright): wszystkie szablony × układy × motywy, edycja klawiaturą, przeciąganie myszą, druk czarno-biały, wszystkie eksporty, import z powrotem, otwieranie w LibreOffice, wspólna praca dwóch przeglądarek (WebRTC i tryb przekaźnika, jednoczesne zmiany tej samej gałęzi, cofanie, pisanie w trakcie cudzych zmian, powrót po odświeżeniu) z lokalnym brokerem `tools/mqtt_broker.py`
+- `tools/safe-test.js` (`node tools/safe-test.js`, Chrome albo Edge): dane z pliku, importu, pamięci przeglądarki, adresu i od współpracujących osób nie mogą stać się kodem
 - `tools/bundle.js`: wersja w jednym pliku `dist/KapiMindMap.html`
 
 Uruchomienie testów:
