@@ -95,10 +95,11 @@ Wszystkie pliki powstają w przeglądarce, nic nie jest wysyłane na serwer.
 
 Czysty JavaScript bez bibliotek i bez kroku budowania.
 
-- `js/util.js`: tekst, geometria, ZIP, CRC32, kompresja, pobieranie plików
+- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/util.js`: tekst, geometria, pobieranie plików
 - `js/model.js`: projekt, arkusze, drzewo tematów, historia, konspekt, szablony
 - `js/render.js`: motywy, rozmiary, 5 układów, gałęzie, rysowanie SVG
-- `js/office.js`: rasteryzacja, BMP, PDF, DOCX, PPTX, druk
+- `js/office.js`: podłączenie KapiOffice do aplikacji
 - `js/editor.js`: widok, klawiatura, mysz i dotyk, przeciąganie, edycja w miejscu, schowek
 - `js/io.js`: wszystkie eksporty i importy
 - `js/collab.js`: „kim jestem”, wersje zmian (LWW) dla drzewa tematów, szyfrowanie, minimalny klient MQTT przez WebSocket, WebRTC, uczestnicy i ich zaznaczenia
