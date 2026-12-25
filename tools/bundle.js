@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* KapiMindMap w jednym pliku: dist/KapiMindMap.html – cała aplikacja (style i skrypty wbudowane), działa offline z dysku.
+/* CappyMindMap w jednym pliku: dist/CappyMindMap.html – cała aplikacja (style i skrypty wbudowane), działa offline z dysku.
    Użycie: node tools/bundle.js */
 const fs = require('fs'), path = require('path');
 const ROOT = path.join(__dirname, '..');
@@ -9,5 +9,5 @@ html = html.replace(/<link rel="stylesheet" href="(?!https?:)([^"?]+)(?:\?[^"]*)
 html = html.replace(/<script src="(?!https?:)([^"?]+)(?:\?[^"]*)?"><\/script>/g, (_, f) => '<script>\n' + read(f).replace(/<\/script/gi, '<\\/script') + '\n</script>');
 html = html.replace('<link rel="icon" href="icon.svg" type="image/svg+xml">', '<link rel="icon" href="data:image/svg+xml;base64,' + Buffer.from(read('icon.svg')).toString('base64') + '">');
 fs.mkdirSync(path.join(ROOT, 'dist'), { recursive: true });
-fs.writeFileSync(path.join(ROOT, 'dist', 'KapiMindMap.html'), html);
-console.log('dist/KapiMindMap.html', Math.round(html.length / 1024) + ' KB');
+fs.writeFileSync(path.join(ROOT, 'dist', 'CappyMindMap.html'), html);
+console.log('dist/CappyMindMap.html', Math.round(html.length / 1024) + ' KB');

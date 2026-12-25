@@ -1,10 +1,10 @@
-# 🧠 KapiMindMap
+# 🧠 CappyMindMap
 
-🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [KapiMindMap na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimindmap/)
+🌐 **Opis, zrzuty ekranu i wskazówki dla nauczycieli:** [CappyMindMap na CappySoft.pl](https://cappysoft.pl/2026/12/18/kapimindmap/)
 
 **Mapy myśli w przeglądarce do nauki, notatek, burzy mózgów i planowania.** Wpisujesz pomysły, a mapa sama się układa: <kbd>Tab</kbd> dodaje gałąź, <kbd>Enter</kbd> dodaje kolejny pomysł. Program działa bez instalacji i bez internetu (internet jest potrzebny tylko do wspólnej pracy na żywo), a pliki zostają na Twoim komputerze.
 
-👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/KapiMindMap.html` (działa nawet z pendrive’a).
+👉 **Uruchom:** otwórz `index.html` albo jednoplikową wersję `dist/CappyMindMap.html` (działa nawet z pendrive’a).
 
 ---
 
@@ -41,7 +41,7 @@
 ### 👥 Wspólna praca na żywo (bez przechowywania danych)
 - **👥 Razem → Utwórz pokój** tworzy link. Kto go otworzy, widzi mapę i każdą zmianę na bieżąco: nowe tematy, teksty, kolory, ikony, połączenia i arkusze. Świetne do burzy mózgów w grupie albo wspólnej notatki z lekcji.
 - **🙂 Kim jestem**: imię i kolor zapisują się **tylko w tej przeglądarce**, nie ma kont ani haseł. Inni widzą Cię w pasku, a temat, który masz zaznaczony, ma ramkę z Twoim imieniem. W panelu tematu widać, kto ostatnio go zmienił.
-- **Kod i QR**: w tym samym oknie jest kod QR z linkiem, a „Pokaż krótki kod” daje kod w rodzaju `K7MX-4QTR` do wpisania w 👥 Razem. Krótki kod działa, dopóki otwarta jest karta, która go pokazuje; link działa jak dawniej. Kto zna kod, może edytować mapę, więc po zebraniu grupy można go wyłączyć. Kod podaje link przez zaszyfrowany pokój [KapiRoom](https://github.com/thecappiestsoft/KapiRoom) (`js/kapi-room.js`, kopia modułu, nie zmieniać tutaj).
+- **Kod i QR**: w tym samym oknie jest kod QR z linkiem, a „Pokaż krótki kod” daje kod w rodzaju `K7MX-4QTR` do wpisania w 👥 Razem. Krótki kod działa, dopóki otwarta jest karta, która go pokazuje; link działa jak dawniej. Kto zna kod, może edytować mapę, więc po zebraniu grupy można go wyłączyć. Kod podaje link przez zaszyfrowany pokój [CappyRoom](https://github.com/thecappiestsoft/CappyRoom) (`js/kapi-room.js`, kopia modułu, nie zmieniać tutaj).
 - **Nic nie jest przechowywane na serwerze.** Program działa jako zwykła strona (np. GitHub Pages):
   - Dane idą **bezpośrednio między przeglądarkami** (WebRTC) i są szyfrowane (AES-GCM) kluczem z części linku po `#`, której przeglądarka nigdy nie wysyła do serwera.
   - Do zestawienia połączenia służą publiczne brokery MQTT przez szyfrowany WebSocket (`broker.emqx.io`, `broker.hivemq.com`). Dostają wyłącznie zaszyfrowane wiadomości, bez zatrzymywania (QoS 0, bez `retain`).
@@ -60,14 +60,14 @@ Burza mózgów, plan nauki do sprawdzianu, notatka z lekcji (Układ Słoneczny),
 
 | Rodzaj | Formaty |
 |---|---|
-| **Projekt** | `.KapiMindMap` – wszystkie arkusze, widok, ikony, notatki, połączenia (JSON) |
+| **Projekt** | `.CappyMindMap` – wszystkie arkusze, widok, ikony, notatki, połączenia (JSON) |
 | Obrazy | PNG (z przezroczystością), JPG, WebP, BMP, SVG – rozdzielczość 1–4×, opcjonalnie nazwa arkusza |
 | Dokumenty | **PDF** (A4/A3/Letter, orientacja, wiele arkuszy, opcjonalnie czarno-biały), **Word DOCX** (obraz mapy + konspekt z nagłówkami, punktami i notatkami), **PowerPoint PPTX** (slajd z mapą + slajd dla każdej głównej gałęzi), **HTML** (mapa z przybliżaniem + rozwijany konspekt) |
 | Inne programy do map myśli | **XMind** (`.xmind` – zapisuje `content.json` dla XMind 2020+ oraz `content.xml` dla XMind 8), **FreeMind / Freeplane** (`.mm`), **OPML**, **Mermaid mindmap**, **PlantUML mindmap** |
 | Tekst | **Markdown** (nagłówki, listy, `[x]` zadania, notatki jako cytaty), tekst z wcięciami |
 | **Druk** | 🖨️ / <kbd>Ctrl</kbd>+<kbd>P</kbd>: bieżący arkusz lub wszystkie, A4/A3/Letter, orientacja, tytuł, opcjonalnie **konspekt z notatkami** na osobnej stronie. Tryb **🖤 oszczędzania tuszu**: czarne linie i teksty, białe tło, białe tematy w czarnych ramkach, bez cieni. Widać go od razu w podglądzie. |
 
-**Import:** `.KapiMindMap`, `.xmind` (nowy i stary format), `.mm`, `.opml`, `.mmd`, `.puml`, `.md`, `.txt`. Działa też wklejanie tekstu i przeciąganie plików na okno. Zaimportowana mapa trafia na nowy arkusz.
+**Import:** `.CappyMindMap`, `.xmind` (nowy i stary format), `.mm`, `.opml`, `.mmd`, `.puml`, `.md`, `.txt`. Działa też wklejanie tekstu i przeciąganie plików na okno. Zaimportowana mapa trafia na nowy arkusz.
 
 Wszystkie pliki powstają w przeglądarce, nic nie jest wysyłane na serwer.
 
@@ -95,11 +95,11 @@ Wszystkie pliki powstają w przeglądarce, nic nie jest wysyłane na serwer.
 
 Czysty JavaScript bez bibliotek i bez kroku budowania.
 
-- `js/kapi-office.js`: wspólny moduł KapiOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
+- `js/kapi-office.js`: wspólny moduł CappyOffice (DOCX, PDF, PPTX, XLSX, ZIP, BMP, druk); nie zmieniać w aplikacji
 - `js/util.js`: tekst, geometria, pobieranie plików
 - `js/model.js`: projekt, arkusze, drzewo tematów, historia, konspekt, szablony
 - `js/render.js`: motywy, rozmiary, 5 układów, gałęzie, rysowanie SVG
-- `js/office.js`: podłączenie KapiOffice do aplikacji
+- `js/office.js`: podłączenie CappyOffice do aplikacji
 - `js/editor.js`: widok, klawiatura, mysz i dotyk, przeciąganie, edycja w miejscu, schowek
 - `js/io.js`: wszystkie eksporty i importy
 - `js/collab.js`: „kim jestem”, wersje zmian (LWW) dla drzewa tematów, szyfrowanie, minimalny klient MQTT przez WebSocket, WebRTC, uczestnicy i ich zaznaczenia
@@ -107,7 +107,7 @@ Czysty JavaScript bez bibliotek i bez kroku budowania.
 - `js/app.js`: start, zapis i odczyt, autozapis
 - `tools/test.py`: testy w Chromium (Playwright): wszystkie szablony × układy × motywy, edycja klawiaturą, przeciąganie myszą, druk czarno-biały, wszystkie eksporty, import z powrotem, otwieranie w LibreOffice, wspólna praca dwóch przeglądarek (WebRTC i tryb przekaźnika, jednoczesne zmiany tej samej gałęzi, cofanie, pisanie w trakcie cudzych zmian, powrót po odświeżeniu) z lokalnym brokerem `tools/mqtt_broker.py`
 - `tools/safe-test.js` (`node tools/safe-test.js`, Chrome albo Edge): dane z pliku, importu, pamięci przeglądarki, adresu i od współpracujących osób nie mogą stać się kodem
-- `tools/bundle.js`: wersja w jednym pliku `dist/KapiMindMap.html`
+- `tools/bundle.js`: wersja w jednym pliku `dist/CappyMindMap.html`
 
 Uruchomienie testów:
 

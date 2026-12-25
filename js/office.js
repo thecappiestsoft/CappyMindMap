@@ -1,3 +1,3 @@
-/* KapiMindMap · pliki biurowe, PDF, obrazy i druk: podłączenie modułu KapiOffice (js/kapi-office.js) */
+/* CappyMindMap · pliki biurowe, PDF, obrazy i druk: podłączenie modułu CappyOffice (js/kapi-office.js) */
 'use strict';
-MM.office = KapiOffice.create({ app: 'KapiMindMap', lang: () => MM.lang });
+MM.office = CappyOffice.create({ app: 'CappyMindMap', lang: () => MM.lang });

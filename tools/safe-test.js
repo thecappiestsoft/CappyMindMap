@@ -38,7 +38,7 @@ const tour = T => T.ev(`(async()=>{window.__zle=0;const w=ms=>new Promise(r=>set
  for(const [n,h] of [['Markdown',X.toMarkdown([s2])],['Mermaid',X.toMermaid(s2)]])if(/<(img|svg)/i.test(h)||/\\]\\(\\s*java/i.test(h))out.push(n);
  return [...new Set(out)]})()`);
 const quiet = async (T, ok, what) => { const r = await tour(T); ok(!r.length, what + (r.length ? ' | uruchomiło się lub popsuło: ' + r.join(', ').slice(0, 400) : '')); };
-const file = (T, o, n = 'x.KapiMindMap') => T.ev(`MM.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],${J(n)}))`);
+const file = (T, o, n = 'x.CappyMindMap') => T.ev(`MM.io.openFile(new File([typeof ${o}==='string'?${o}:JSON.stringify(${o})],${J(n)}))`);
 const refs = `(()=>{const s=MM.sheet(),[a,b]=s.root.ch;return a.text.startsWith('Temat A')&&s.links.length===1&&s.links[0].a===a.id&&s.links[0].b===b.id&&a.ch[0].ch[0].text.startsWith('Temat D')})()`;
 
 run(ROOT, {

@@ -1,4 +1,4 @@
-/* KapiMindMap · motywy, rozmiary tematów, układy i rysowanie SVG */
+/* CappyMindMap · motywy, rozmiary tematów, układy i rysowanie SVG */
 'use strict';
 (function () {
 const { t, esc, measure, wrap, FONT, bboxOf, color, safeId } = MM;

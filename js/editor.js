@@ -1,4 +1,4 @@
-/* KapiMindMap · edytor: widok, zaznaczanie, klawiatura, edycja tekstu, przeciąganie gałęzi, połączenia, schowek */
+/* CappyMindMap · edytor: widok, zaznaczanie, klawiatura, edycja tekstu, przeciąganie gałęzi, połączenia, schowek */
 'use strict';
 (function () {
 const { t, esc, $, clamp } = MM;

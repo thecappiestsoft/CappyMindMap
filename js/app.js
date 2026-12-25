@@ -1,4 +1,4 @@
-/* KapiMindMap · aplikacja: start, zapis i odczyt .KapiMindMap, autozapis, ostatnie mapy, język, motyw */
+/* CappyMindMap · aplikacja: start, zapis i odczyt .CappyMindMap, autozapis, ostatnie mapy, język, motyw */
 'use strict';
 (function () {
 const { t, $ } = MM;
@@ -28,14 +28,14 @@ APP.loadProject = (obj, name) => {
   APP.autosave(); APP.addRecent();
   if (name) MM.ui.toast('📂 ' + t('Otwarto', 'Opened') + ': ' + name);
 };
-const serialize = () => JSON.stringify(Object.assign({}, MM.P, { format: MM.FORMAT, version: MM.VERSION, app: 'KapiMindMap 1.0 – CappySoft.pl', modified: new Date().toISOString() }), null, 1);
+const serialize = () => JSON.stringify(Object.assign({}, MM.P, { format: MM.FORMAT, version: MM.VERSION, app: 'CappyMindMap 1.0 – CappySoft.pl', modified: new Date().toISOString() }), null, 1);
 APP.serialize = serialize;
 APP.save = async (asNew) => {
   if (MM.ed.editing) MM.ed.commitEdit();
   const data = serialize(); const name = MM.safeName(MM.P.title) + MM.EXT;
   if (window.showSaveFilePicker) {
     try {
-      if (!APP.handle || asNew) APP.handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'KapiMindMap', accept: { 'application/json': [MM.EXT] } }] });
+      if (!APP.handle || asNew) APP.handle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'CappyMindMap', accept: { 'application/json': [MM.EXT] } }] });
       const w = await APP.handle.createWritable(); await w.write(data); await w.close();
       MM.ui.toast('💾 ' + t('Zapisano', 'Saved') + ': ' + APP.handle.name); APP.addRecent(); return;
     } catch (e) { if (e && e.name === 'AbortError') return; APP.handle = null; }
@@ -44,7 +44,7 @@ APP.save = async (asNew) => {
 };
 APP.open = async () => {
   if (window.showOpenFilePicker) {
-    try { const [h] = await showOpenFilePicker({ types: [{ description: t('Mapy myśli', 'Mind maps'), accept: { 'application/octet-stream': MM.io.accept.split(',') } }] }); const f = await h.getFile(); if (/\.kapimindmap$/i.test(f.name)) APP.handle = h; await MM.io.openFile(f); return; }
+    try { const [h] = await showOpenFilePicker({ types: [{ description: t('Mapy myśli', 'Mind maps'), accept: { 'application/octet-stream': MM.io.accept.split(',') } }] }); const f = await h.getFile(); if (/\.(?:cappy|kapi)mindmap$/i.test(f.name)) APP.handle = h; await MM.io.openFile(f); return; }
     catch (e) { if (e && e.name === 'AbortError') return; }
   }
   const i = document.createElement('input'); i.type = 'file'; i.accept = MM.io.accept; i.onchange = () => { if (i.files[0]) MM.io.openFile(i.files[0]); }; i.click();

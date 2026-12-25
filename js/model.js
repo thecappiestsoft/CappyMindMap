@@ -1,8 +1,8 @@
-/* KapiMindMap · model: projekt, arkusze, tematy (drzewo), połączenia, historia zmian, konspekt, szablony */
+/* CappyMindMap · model: projekt, arkusze, tematy (drzewo), połączenia, historia zmian, konspekt, szablony */
 'use strict';
 (function () {
 const { t, uid, deep, plain, isObj, text, oneOf, safeId, color, uniqueIds } = MM;
-MM.FORMAT = 'KapiMindMap'; MM.VERSION = 1; MM.EXT = '.KapiMindMap';
+MM.FORMAT = 'KapiMindMap'; MM.VERSION = 1; MM.EXT = '.CappyMindMap';
 
 /** temat: { id, text, ch: [], fold, color, icons: [], note, link, task, side, shape, bold, italic } */
 MM.topic = (text, ch = [], extra = {}) => Object.assign({ id: uid('t'), text: String(text == null ? '' : text), ch }, extra);
@@ -56,9 +56,9 @@ const CL = MM.clean = {
 };
 /** zwraca sprawdzoną kopię projektu */
 MM.normalize = P => {
-  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.some(isObj)) throw new Error(t('To nie jest plik KapiMindMap.', 'This is not a KapiMindMap file.'));
+  if (!P || P.format !== MM.FORMAT || !Array.isArray(P.sheets) || !P.sheets.some(isObj)) throw new Error(t('To nie jest plik CappyMindMap.', 'This is not a CappyMindMap file.'));
   const { sheets, ...rest } = P; const o = plain(rest); o.version = +o.version || MM.VERSION; o.sheets = uniqueIds(sheets.filter(isObj).map(CL.sheet));
-  o.cur = Math.max(0, Math.min(o.sheets.length - 1, o.cur | 0)); o.title = text(o.title) || o.sheets[0].root.text || 'KapiMindMap';
+  o.cur = Math.max(0, Math.min(o.sheets.length - 1, o.cur | 0)); o.title = text(o.title) || o.sheets[0].root.text || 'CappyMindMap';
   if ('room' in o && !/^[\w-]{1,64}$/.test(text(o.room))) delete o.room; return o;
 };
 
@@ -164,7 +164,7 @@ MM.TEMPLATES = [
     T(t('Cel', 'Goal'), [T(t('informacje dla uczniów i rodziców', 'info for students and parents'))], { icons: ['🎯'] }),
     T(t('Zespół', 'Team'), [T(t('Ola – grafika', 'Ola – graphics')), T(t('Kuba – HTML/CSS', 'Kuba – HTML/CSS')), T(t('Zosia – teksty', 'Zosia – texts'))], { icons: ['👤'] }),
     T(t('Etapy', 'Stages'), [T(t('projekt makiety', 'mockup'), [], { task: 100 }), T(t('kodowanie', 'coding'), [], { task: 50 }), T(t('testy', 'testing'), [], { task: 0 }), T(t('publikacja', 'launch'), [], { task: 0, icons: ['🚩'] })]),
-    T(t('Narzędzia', 'Tools'), [T('VS Code'), T('GitHub Pages'), T('KapiMockup')]),
+    T(t('Narzędzia', 'Tools'), [T('VS Code'), T('GitHub Pages'), T('CappyMockup')]),
     T(t('Ryzyka', 'Risks'), [T(t('brak czasu przed świętami', 'no time before holidays'), [], { icons: ['❗'] })]),
   ])); return s; } },
   { id: 'game', icon: '🎮', name: () => t('Pomysł na grę', 'Game concept'), make: () => { const s = MM.newSheet(t('Gra', 'Game'), T(t('Kapibara w kosmosie', 'Capybara in space'), [

@@ -1,4 +1,4 @@
-"""Testy KapiMindMap w prawdziwej przeglądarce (Playwright + Chromium).
+"""Testy CappyMindMap w prawdziwej przeglądarce (Playwright + Chromium).
 Użycie: python3 tools/test.py [--out katalog]
 Sprawdza: szablony we wszystkich układach i motywach, edycję klawiaturą, przeciąganie myszą, konspekt,
 schowek, połączenia, druk oszczędzający tusz, wszystkie eksporty i import z powrotem (round-trip)

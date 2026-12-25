@@ -1,8 +1,8 @@
-/* KapiMindMap · „kim jestem” na tym urządzeniu i wspólna praca na żywo bez serwera z danymi.
+/* CappyMindMap · „kim jestem” na tym urządzeniu i wspólna praca na żywo bez serwera z danymi.
    Tożsamość (imię, kolor) zostaje tylko w tej przeglądarce. Współpraca: dane idą bezpośrednio między przeglądarkami (WebRTC),
    szyfrowane kluczem z części linku po „#”, której nie dostaje żaden serwer. Do zestawienia połączenia (albo gdy sieć blokuje
    połączenie bezpośrednie) służą publiczne brokery MQTT – widzą tylko zaszyfrowane wiadomości i niczego nie zapisują.
-   Ten sam mechanizm co w KapiPlanner, dopasowany do drzewa tematów. */
+   Ten sam mechanizm co w CappyPlanner, dopasowany do drzewa tematów. */
 'use strict';
 (function () {
 const { t, esc, $, color } = MM;
