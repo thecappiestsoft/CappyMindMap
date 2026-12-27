@@ -21,6 +21,7 @@ Błędy WCAG w axe przed i po poprawkach: 62 → 0. Liczone łącznie na wszystk
 - [x] Okna mają nazwę, zatrzymują w sobie fokus i oddają go po zamknięciu (2.4.3, 4.1.2)
 - [x] Komunikaty są ogłaszane (4.1.3)
 - [x] Animacje wyłącza ustawienie systemu „ogranicz ruch” (2.3.3)
+- [x] Czytnik słyszy ikony, kolor i kształt tematu słowami (1.1.1)
 
 ## Do zrobienia
 
@@ -28,7 +29,6 @@ Błędy WCAG w axe przed i po poprawkach: 62 → 0. Liczone łącznie na wszystk
 
 ## Znane ograniczenia
 
-- Wygląd mapy (kolory, kształty, położenie) nie jest opisywany słowami.
 - Wspólna praca na żywo nie była sprawdzana z czytnikiem ekranu.
 
 ## Zgłaszanie problemów
