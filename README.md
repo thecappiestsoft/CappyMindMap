@@ -121,6 +121,12 @@ python tools/test.py
 
 - OASIS, *MQTT Version 3.1.1*, 2014; W3C, *WebRTC: Real-Time Communication in Browsers*; W3C, *Web Cryptography API* (AES-GCM).
 
+## Program na Windows, macOS i Linux
+
+Gotowe wersje, które działają bez internetu i przeglądarki, są w [wydaniach](https://github.com/thecappiestsoft/CappyMindMap/releases/latest). Nie mają płatnego podpisu, więc przy pierwszym uruchomieniu system pokaże ostrzeżenie.
+
+Buduje je GitHub Actions z folderu [`desktop/`](desktop): podnieś wersję w `desktop/package.json`, scal zmianę i dodaj tag z tym samym numerem, np. `v1.0.1`. Paczki trafią do szkicu wydania.
+
 ## Licencja
 
 Kod: [MIT](LICENSE). © 2026 [CappySoft.pl](https://cappysoft.pl)
