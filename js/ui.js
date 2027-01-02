@@ -45,7 +45,7 @@ UI.renderTop = () => {
   $('#langBtn').textContent = MM.lang.toUpperCase(); $('#collabBtn .co-l').textContent = ' ' + t('Razem', 'Together');
   $$('[data-l]').forEach(el => { const [pl, en] = el.dataset.l.split('|'); if (el.dataset.lt === 'title') el.title = t(pl, en); else if (el.dataset.lt === 'ph') el.placeholder = t(pl, en); else el.textContent = t(pl, en); });
   $('#undoBtn').disabled = !MM.hist.undo.length; $('#redoBtn').disabled = !MM.hist.redo.length;
-  document.title = `${MM.P.title} – CappyMindMap`;
+  MM.tytul();
 };
 UI.undo = () => { if (MM.undo()) { MM.render(); UI.renderAll(); MM.dirty(); } };
 UI.redo = () => { if (MM.redo()) { MM.render(); UI.renderAll(); MM.dirty(); } };
